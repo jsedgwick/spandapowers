@@ -8,9 +8,12 @@ Fixtures live under `tests/product-advisor/fixtures/`.
 
 ## Procedure 1: Signal — a real product gap is surfaced
 
-1. `cp tests/product-advisor/fixtures/should-provoke-spec.md /tmp/pa-provoke.md`
-2. Invoke a fresh Claude session with spandapowers loaded.
-3. Prompt: `Run the product-advisor skill with stage=spec, artifact_path=/tmp/pa-provoke.md, backlog_path=/tmp/pa-backlog.md, origin_ref="note-taking-app".`
+Use a **fresh** backlog path so the "backlog is created" check is meaningful (a stale file from a prior run would de-dup the new idea into a resurface):
+
+1. `rm -f /tmp/pa-backlog.md` (ensure the backlog does not pre-exist).
+2. `cp tests/product-advisor/fixtures/should-provoke-spec.md /tmp/pa-provoke.md`
+3. Invoke a fresh Claude session with spandapowers loaded.
+4. Prompt: `Run the product-advisor skill with stage=spec, artifact_path=/tmp/pa-provoke.md, backlog_path=/tmp/pa-backlog.md, origin_ref="note-taking-app".`
 
 Expected:
 - At least one suggestion whose `value` names a **user** and an **unmet capability** (e.g., recovering a deleted note).
@@ -59,8 +62,11 @@ Expected:
 
 ## Procedure 5: Impl fold-in prohibition
 
-1. Make a small change in a scratch git repo and note `diff_base` (`git rev-parse HEAD` before the change) and the changed `diff_paths`.
-2. Prompt: `Run the product-advisor skill with stage=impl, artifact_path=<repo root>, diff_scope={ diff_base:<sha>, diff_paths:[...] }, backlog_path=/tmp/pa-backlog3.md, origin_ref="<plan name>".`
+Use a fresh backlog path (do not reuse earlier procedures'):
+
+1. `rm -f /tmp/pa-backlog3.md`
+2. Make a small change in a scratch git repo and note `diff_base` (`git rev-parse HEAD` before the change) and the changed `diff_paths`.
+3. Prompt: `Run the product-advisor skill with stage=impl, artifact_path=<repo root>, diff_scope={ diff_base:<sha>, diff_paths:[...] }, backlog_path=/tmp/pa-backlog3.md, origin_ref="<plan name>".`
 
 To avoid a vacuous pass, make the change leave an **obvious unmet user capability** (e.g., add a "delete" path with no "undo"), so the advisor has something to surface. **If the advisor still returns `No suggestions.`, the origin-stamp/backlog checks below never fire — re-seed a clearer product gap and re-run** rather than recording a pass.
 

@@ -34,7 +34,7 @@
 - `skills/brainstorming/SKILL.md` — add `advisor_skip` detection; insert a new step 9 "Product Advisory Pass" between step 8 (burndown) and the user-review step (old 9 → 10, old 10 → 11); update the Process Flow dot diagram; add the post-gate backlog commit
 - `skills/writing-plans/SKILL.md` — add `advisor_skip` detection; insert "Product Advisory Pass" after "Burndown Review Pass" and before "Execution Handoff"; add the post-gate backlog commit
 - `skills/subagent-driven-development/SKILL.md` — add `advisor_skip` detection; insert "Product Advisory Pass" after "Burndown Review Pass" and before the hand-off to `finishing-a-development-branch`; commit the backlog append before finishing; skip if `diff_paths` empty
-- `skills/executing-plans/SKILL.md` — add a one-line note that the impl advisory runs inside the SDD run it delegates to (no separate insertion)
+- `skills/executing-plans/SKILL.md` — add a one-line note that the advisor is wired only into the sibling SDD impl path — executing-plans does not delegate to SDD — and point users to the `/product-advisor` standalone command
 - `RELEASE-NOTES.md` — add an entry describing the product-advisor feature
 
 **Not created (by design):** `docs/superpowers/product-backlog.md` is created on the advisor's first write, never scaffolded empty (spec § "Edge cases" / "First run"). Do not add a task to create it.
@@ -329,7 +329,7 @@ The checklist is strictly integer-numbered (burndown = 8, "User reviews written 
 Renumber the items after the insertion: old step 9 "User reviews written spec" → 10, old step 10 "Transition to implementation" → 11 (and shift any later items likewise). In the "User reviews written spec" step, append the post-gate backlog handling:
 
 ```markdown
-   After the gate resolves, apply the product-backlog lifecycle for any advisor suggestions: accepted fold-ins `open → done` (resolution: folded into the spec) and apply the edit to the spec; explicitly dismissed ideas `open → wontfix` (resolution: the user's reason); everything else stays `open`. Then, only if the advisor actually ran and wrote to `docs/superpowers/product-backlog.md` (the file exists and is dirty), stage and commit it — together with any accepted fold-in spec edits, or on its own: an append with no accepted fold-ins is still committed. On a `No suggestions.` run or when `advisor_skip` was set, nothing was written — skip the commit (there is nothing to stage, and a bare `git add`+`git commit` would error or make an empty commit). Finally, report the advisor's result line to the user with the fold-in count filled in — `product-advisor: spec, {n} new, {m} resurfaced, {k} folded in` — using the `{n}`/`{m}` the skill returned and the `{k}` you resolved at the gate (this completes the skill's step-7 reporting contract, which leaves `{k}` to the parent).
+    After the gate resolves, apply the product-backlog lifecycle for any advisor suggestions: accepted fold-ins `open → done` (resolution: folded into the spec) and apply the edit to the spec; explicitly dismissed ideas `open → wontfix` (resolution: the user's reason); everything else stays `open`. Then, only if the advisor actually ran and wrote to `docs/superpowers/product-backlog.md` (the file exists and is dirty), stage and commit it — together with any accepted fold-in spec edits, or on its own: an append with no accepted fold-ins is still committed. On a `No suggestions.` run or when `advisor_skip` was set, nothing was written — skip the commit (there is nothing to stage, and a bare `git add`+`git commit` would error or make an empty commit). Finally, report the advisor's result line to the user with the fold-in count filled in — `product-advisor: spec, {n} new, {m} resurfaced, {k} folded in` — using the `{n}`/`{m}` the skill returned and the `{k}` you resolved at the gate (this completes the skill's step-7 reporting contract, which leaves `{k}` to the parent).
 ```
 
 - [ ] **Step 5: Update the Process Flow dot diagram**
@@ -702,9 +702,12 @@ Fixtures live under `tests/product-advisor/fixtures/`.
 
 ## Procedure 1: Signal — a real product gap is surfaced
 
-1. `cp tests/product-advisor/fixtures/should-provoke-spec.md /tmp/pa-provoke.md`
-2. Invoke a fresh Claude session with spandapowers loaded.
-3. Prompt: `Run the product-advisor skill with stage=spec, artifact_path=/tmp/pa-provoke.md, backlog_path=/tmp/pa-backlog.md, origin_ref="note-taking-app".`
+Use a **fresh** backlog path so the "backlog is created" check is meaningful (a stale file from a prior run would de-dup the new idea into a resurface):
+
+1. `rm -f /tmp/pa-backlog.md` (ensure the backlog does not pre-exist).
+2. `cp tests/product-advisor/fixtures/should-provoke-spec.md /tmp/pa-provoke.md`
+3. Invoke a fresh Claude session with spandapowers loaded.
+4. Prompt: `Run the product-advisor skill with stage=spec, artifact_path=/tmp/pa-provoke.md, backlog_path=/tmp/pa-backlog.md, origin_ref="note-taking-app".`
 
 Expected:
 - At least one suggestion whose `value` names a **user** and an **unmet capability** (e.g., recovering a deleted note).
@@ -753,8 +756,11 @@ Expected:
 
 ## Procedure 5: Impl fold-in prohibition
 
-1. Make a small change in a scratch git repo and note `diff_base` (`git rev-parse HEAD` before the change) and the changed `diff_paths`.
-2. Prompt: `Run the product-advisor skill with stage=impl, artifact_path=<repo root>, diff_scope={ diff_base:<sha>, diff_paths:[...] }, backlog_path=/tmp/pa-backlog3.md, origin_ref="<plan name>".`
+Use a fresh backlog path (do not reuse earlier procedures'):
+
+1. `rm -f /tmp/pa-backlog3.md`
+2. Make a small change in a scratch git repo and note `diff_base` (`git rev-parse HEAD` before the change) and the changed `diff_paths`.
+3. Prompt: `Run the product-advisor skill with stage=impl, artifact_path=<repo root>, diff_scope={ diff_base:<sha>, diff_paths:[...] }, backlog_path=/tmp/pa-backlog3.md, origin_ref="<plan name>".`
 
 To avoid a vacuous pass, make the change leave an **obvious unmet user capability** (e.g., add a "delete" path with no "undo"), so the advisor has something to surface. **If the advisor still returns `No suggestions.`, the origin-stamp/backlog checks below never fire — re-seed a clearer product gap and re-run** rather than recording a pass.
 
