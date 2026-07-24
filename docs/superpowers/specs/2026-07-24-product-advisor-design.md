@@ -65,6 +65,9 @@ pair, plus one persistent artifact.
   by contract.
 - **`docs/superpowers/product-backlog.md`** — the persistent, bidirectional
   backlog. One entry per idea, status-tracked, never deleted.
+- **`commands/product-advisor.md`** — a `/product-advisor` slash command, the
+  user-facing manual entry point that invokes the skill with `stage=standalone`
+  for an on-demand deep pass over the whole `docs/` tree + codebase.
 
 ### Data flow
 
@@ -107,6 +110,20 @@ Blocking behavior tracks the cost of changing direction:
 Light spec/plan passes are cheap and grounded in what's being touched; the single
 deep read at impl is where "look over all the code and have a big idea" pays off,
 and it's paid once per run on the model best suited to high-judgment synthesis.
+
+### Manual / standalone mode
+
+Beyond the three checkpoint stages, the advisor can be **invoked directly by the
+user** at any time — via the `product-advisor` skill or a `/product-advisor`
+slash command — as a `standalone` stage. This runs the deep pass (Opus) over the
+**whole `docs/` tree and codebase** (not a diff), independent of any
+spec/plan/impl run, and returns a print-only digest with every idea logged
+`open`. It is the on-demand version of the impl deep read: "look over everything
+we have and tell me the best product ideas." Because no parent skill owns the
+invocation, at `standalone` **the skill commits the backlog append itself**.
+`origin_ref` defaults to `manual` (stamped `standalone · <date> · manual`). Like
+impl, there is no fold-in path and no gate. The `advisor_skip` flag does not
+apply to a standalone run — the user is explicitly asking for it.
 
 ## The backlog file
 
@@ -201,15 +218,17 @@ Opus at dispatch, exactly like `burndown-reviewer`).
 
 **Inputs (in the dispatch prompt):**
 
-- `stage` — `spec` | `plan` | `impl`
-- `artifact_path` — the converged spec/plan; at impl, **always the repo root**
-  (matching the burndown precedent in SDD)
-- `diff_scope` — impl only, a distinct input: `{ diff_base, diff_paths }`
+- `stage` — `spec` | `plan` | `impl` | `standalone`
+- `artifact_path` — the converged spec/plan; at impl and standalone, **always the
+  repo root** (matching the burndown precedent in SDD)
+- `diff_scope` — impl only, a distinct input: `{ diff_base, diff_paths }`.
+  Standalone has no diff — it reviews the whole tree, not a change set.
 - `open_backlog` — digest of open + wontfix entries: per entry, `PB-NNNN` +
   status + the `summary` line — so the agent can resurface and avoid
   re-pitching
-- `depth` — `light` (spec/plan) or `deep` (impl; instructed to read project
-  source, not just the diff)
+- `depth` — `light` (spec/plan) or `deep` (impl and standalone; instructed to
+  read project source, not just the diff — and at standalone, to also read the
+  `docs/` tree broadly)
 - `current_date` — stamped in by the skill
 
 **Lens:** the boundary table and hard rule above. Purely product/functional;
@@ -256,7 +275,10 @@ reviewers.
 `artifact_path` (the converged spec/plan; at impl always the repo root), the
 distinct `diff_scope: { diff_base, diff_paths }` at impl, the backlog path, and
 `origin_ref` — the spec/plan name or a run identifier, which the skill writes
-into each new entry's `origin:` line.
+into each new entry's `origin:` line. It may also be invoked **directly by the
+user** with `stage=standalone` (via the `/product-advisor` slash command or a
+plain skill request), in which case `artifact_path` is the repo root, there is no
+`diff_scope`, and `origin_ref` defaults to `manual`.
 Non-blocking: never edits the artifact, never gates convergence.
 
 **Sequence:**
@@ -270,7 +292,7 @@ Non-blocking: never edits the artifact, never gates convergence.
    summary). Missing file → treat as empty.
 3. **Dispatch the agent** — single Task call:
    - `stage=spec|plan` → `model=fable`, `depth=light`
-   - `stage=impl` → `model=opus`, `depth=deep`
+   - `stage=impl` or `stage=standalone` → `model=opus`, `depth=deep`
    - This stage → model/depth mapping is the **single source of truth**;
      parents never pass `model` or `depth`.
    - Pass `stage`, `artifact_path`, `open_backlog`, `depth`, `current_date`
@@ -307,7 +329,8 @@ Non-blocking: never edits the artifact, never gates convergence.
    fold-in edits, or on its own if no fold-in was accepted); at plan,
    `writing-plans` does the same; at impl, SDD commits the backlog append
    **before** invoking `finishing-a-development-branch`, so the tree is clean
-   entering finishing. The impl digest is print-only — no digest file is ever
+   entering finishing; at `standalone` there is no parent, so **the skill
+   commits the backlog append itself** after writing it. The impl digest is print-only — no digest file is ever
    written, so the backlog append is the only advisor artifact to commit at
    impl. Fold-in-scoped entries are transitioned by the parent after its gate
    resolves (step 6).
@@ -318,6 +341,7 @@ Non-blocking: never edits the artifact, never gates convergence.
 | spec | Returned to `brainstorming`, presented at its existing spec-review gate: "the advisor surfaced N product ideas; `fold-in` ones I can add to the spec now; all are logged `open` in the backlog." User chooses per-idea; accepted fold-ins are applied to the spec by the parent and re-committed. After the gate resolves, the **parent** updates the backlog per the lifecycle: accepted fold-ins `open → done` (resolution line noting they were folded into the spec); explicitly dismissed ideas `open → wontfix` (with the user's reason); everything else stays `open` — no transition. `own-spec`- and `backlog`-scoped ideas are mentioned at the gate and left `open` (not folded in, not auto-dismissed). |
 | plan | Same pattern at `writing-plans`' plan-review gate, including the parent's post-gate backlog transitions. |
 | impl | **End-of-run digest** — no gate. Markdown summary with full value + suggestion prose, printed after impl (print-only — never written to a file). All logged `open` regardless of scope-hint (no fold-in path at impl). User acts next cycle. |
+| standalone | **On-demand digest** — same shape as impl (print-only, no gate, all logged `open`), but user-triggered over the whole `docs/` tree + codebase rather than a diff. The skill commits the backlog append **itself**, since no parent owns the invocation. |
 
 In both surfacings the skill orders suggestions by `confidence` (high → med →
 low) and displays the confidence as a tag on each idea — this is the field's
@@ -374,6 +398,11 @@ Strictly additive — no logic changes to existing flow. ~4–6 lines per parent
   impl to SDD), so **no separate insertion**; the impl advisory happens inside the
   SDD run it delegates to. Add a one-line note pointing at SDD so it isn't
   mistaken for a gap.
+- **`commands/product-advisor.md`** (new) — the manual entry point. Invokes the
+  `product-advisor` skill with `stage=standalone`, `artifact_path=<repo root>`,
+  the backlog path, and `origin_ref=manual`. No gate; the skill commits its own
+  backlog append (spec § "Manual / standalone mode"). This is not a parent-skill
+  edit but a new user-facing command, listed here for completeness.
 
 ## Edge cases & failure handling
 
@@ -418,6 +447,9 @@ Following the fork's convention (`tests/burndown-reviews/`):
 - **Impl fold-in prohibition** — run an impl-stage fixture and assert (1) the
   agent emits no `scope-hint: fold-in` at impl and no fold-in surfacing occurs,
   and (2) every emitted idea is logged to the backlog as `open`.
+- **Standalone mode** — invoke `stage=standalone` over a small sample repo and
+  assert: a print-only digest (no gate), every idea logged `open`, the skill
+  commits the backlog append itself, and `origin_ref` defaults to `manual`.
 - **Manual verification doc** — mirror `tests/burndown-reviews/MANUAL-VERIFICATION.md`.
 
 ## Non-goals
