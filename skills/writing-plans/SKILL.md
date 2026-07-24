@@ -178,6 +178,7 @@ If the Product Advisory Pass returned an eligibility list, drive the decisions a
 
 **If Subagent-Driven chosen:**
 - **REQUIRED SUB-SKILL:** Use spandapowers:subagent-driven-development
+- Mark the invocation as a **downstream pipeline transition** (suppression signal (a), passed as an invocation parameter) so SDD's run-start `promoted-now` launch check is suppressed — per the self-actuating-backlog spec § "When the launch check runs (top-level detection)". (Dispatching executing-plans needs no marker — it has no launch check.)
 - Fresh subagent per task + two-stage review
 
 **If Inline Execution chosen:**

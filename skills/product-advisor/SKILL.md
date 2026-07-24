@@ -15,7 +15,7 @@ Run a single, non-blocking product-lens pass on the converged artifact. Surface 
 
 ## Spec
 
-Authoritative behavior is defined in `docs/superpowers/specs/2026-07-24-product-advisor-design.md`. This skill file is the operational checklist; consult the spec for the why and the edge cases.
+Authoritative behavior is defined in `docs/superpowers/specs/2026-07-24-product-advisor-design.md`. This skill file is the operational checklist; consult the spec for the why and the edge cases. The self-actuating backlog behavior (decision lifecycle, standalone sweep, transition ownership) is authoritatively defined in `docs/superpowers/specs/2026-07-24-self-actuating-backlog-design.md`, which supersedes the older spec in part.
 
 ## Inputs (provided by the parent skill at invocation)
 
@@ -24,6 +24,7 @@ Authoritative behavior is defined in `docs/superpowers/specs/2026-07-24-product-
 - `diff_scope` — impl only: `{ diff_base, diff_paths }`. Standalone has none.
 - `backlog_path` — path to `docs/superpowers/product-backlog.md`
 - `origin_ref` — the **bare** spec name (spec stage), plan name (plan stage), or the run's plan name (impl — the stamp kind at impl is always `plan`) — no kind word, no quotes; the skill adds those when composing the `origin:` stamp (step 5). At `standalone` it defaults to `manual`. Stays with the skill; used only for the `origin:` stamp — **not** part of the agent prompt.
+- `triage_only` — standalone only; default false. When true, the skill skips the deep pass + digest and enters directly at the sweep (see § "Standalone sweep (self-driven)").
 
 `standalone` is the **user-triggered** mode: the skill may be invoked directly (via the `/product-advisor` slash command or a plain skill request) with no parent. At `standalone`, `artifact_path` is the repo root, there is no `diff_scope`, the agent does a deep pass over the whole `docs/` tree + codebase, and — since no parent owns the invocation — the skill commits its own backlog append (see Parent commit ownership). `advisor_skip` does not apply (the user explicitly asked for it).
 
@@ -57,6 +58,7 @@ Status: open | done | wontfix. Do not delete entries — set status instead.
 
 - Every idea is written `open`.
 - An idea the user **accepts as a fold-in** → `open → done`, with a `resolution:` line noting it was folded into the spec/plan.
+  - A `promoted`/`promoted-now` item also goes `open → done` — at its launched brainstorm's convergence, with `resolution: promoted → spec at <path>` (performed by brainstorming; see the self-actuating-backlog spec § "Own-brainstorm → now" mechanics / promotion close-out).
 - An idea the user **explicitly dismisses** → `open → wontfix`, with a `resolution:` line recording the user's reason. `wontfix` requires an explicit dismissal — never silence.
 - An idea the user defers — the explicit "Ask me later"/defer outcome of its decision prompt (§ "Decision question sets") — **stays `open` with its existing `decision:` unchanged** (defer is a no-op: `undecided` for a never-decided item; a sweep-revisit item keeps its `kept-open`/`promoted`/`promoted-now`; a legacy entry keeps no `decision:` line) and remains in the resurfacing pool. Deferral is an explicit prompt outcome, never a silent non-response. `own-spec`- and `backlog`-scoped ideas are logged `open` and get their own decision prompt (the no-fold-in option set) — never auto-dismissed.
 
