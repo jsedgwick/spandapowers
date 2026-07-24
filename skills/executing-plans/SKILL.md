@@ -36,7 +36,7 @@ After all tasks complete and verified:
 - **REQUIRED SUB-SKILL:** Use spandapowers:finishing-a-development-branch
 - Follow that skill to verify tests, present options, execute choice
 
-> **Product advisory:** this skill has no separate product-advisor pass. The impl-stage product advisory runs inside the `subagent-driven-development` run this skill delegates implementation to — it is not a gap here.
+> **Product advisory:** this skill has no product-advisor pass of its own. The product advisor (like burndown-reviews) is wired only into the `subagent-driven-development` impl path — both dispatch subagents, and SDD is the recommended executor when subagents are available. If you execute a plan with this skill and want the product-lens pass, run the `/product-advisor` slash command afterward (standalone mode) for an on-demand deep pass over docs + codebase.
 
 ## When to Stop and Ask for Help
 
