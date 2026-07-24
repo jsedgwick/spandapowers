@@ -135,7 +135,7 @@ decision prompt.
 Per eligible item, one question:
 
 ```
-PB-0007 — "Offline-first sync"   [confidence: high]
+PB-0007 — "Offline-first sync"   [confidence: high]  (or skip to decide later)
   → [Fold into this spec/plan now] [Give it its own brainstorm] [Keep open] [Dismiss]
 ```
 
@@ -143,13 +143,30 @@ PB-0007 — "Offline-first sync"   [confidence: high]
 |---|---|---|
 | **Fold in now** | `status → done`; `resolution: folded into <artifact>` | apply the fold-in edit to the current spec/plan |
 | **Own brainstorm** | `decision → promoted-now · <date>` ("now") or `promoted · <date>` ("later"); stays `open` | then ask **"now or later?"** — "now" persists the intent, honored by the launch offer at the start of the next top-level run (see mechanics below); "later" leaves it ready |
-| **Keep open** | `decision → kept-open · <date>` (stays `open`) | goes quiet — no re-prompt |
+| **Keep open** | `decision → kept-open · <date>` (stays `open`) | goes quiet — no re-prompt (a deliberate *mute*) |
 | **Dismiss** | `status → wontfix` | one-line free-text follow-up captured as `resolution:` |
+| **Ask me later** | **no transition** — stays `decision: undecided` | re-fires at the next relevant run or in the sweep, exactly like the abort-mid-decision case |
 
-The option set varies by the item's `scope-hint`: `fold-in`-scoped eligible
-items get the full four options above; `own-spec`- and `backlog`-scoped items
-get the three-option set `[Give it its own brainstorm] [Keep open] [Dismiss]` —
-no fold-in — matching the sweep's option set.
+**"Ask me later" vs "Keep open" — the load-bearing distinction:** a user hit
+with decision questions mid-flow (they are, by definition, shipping something
+else) usually wants to *defer* the question, not permanently *mute* the item.
+"Keep open" is a deliberate mute (`kept-open`, goes quiet); "Ask me later" is a
+defer (stays `undecided`, re-fires). Without an explicit defer, users reach for
+"Keep open" as the low-friction escape and accidentally mute an item they only
+meant to postpone — defeating the "nothing rots" goal. So every decision
+question offers a defer path.
+
+The option set varies by the item's `scope-hint` (respecting `AskUserQuestion`'s
+4-option cap):
+
+- `own-spec`- and `backlog`-scoped items (no fold-in) get the four-option set
+  `[Give it its own brainstorm] [Keep open] [Dismiss] [Ask me later]`.
+- `fold-in`-scoped items already fill four slots with
+  `[Fold into this spec/plan now] [Give it its own brainstorm] [Keep open]
+  [Dismiss]`; here "Ask me later" is offered as the **skip path** — leaving the
+  question unanswered (signposted in the question text, "or skip to decide
+  later") leaves the item `undecided`. Skipping any decision question is always
+  a valid defer, at either scope.
 
 Decision questions are issued up to 4 items per `AskUserQuestion` call. If more
 than 4 items are eligible in a single run, prompt decisions for the **4
@@ -179,8 +196,9 @@ The sweep's scope is defined here, once, in two passes:
    guarantee true.
 
 In both passes the option set **drops "Fold in"** (nothing to fold into):
-`[Give it its own brainstorm] [Keep open] [Dismiss]` — consistent with impl and
-standalone having no fold-in path.
+`[Give it its own brainstorm] [Keep open] [Dismiss] [Ask me later]` — consistent
+with impl and standalone having no fold-in path. ("Ask me later" leaves a swept
+item `undecided`, so a clear-house run the user doesn't finish loses nothing.)
 
 The sweep is **unbounded**: the "4 highest-confidence per run" cap applies
 only to relevance-filtered spec/plan-gate runs. Pass 1 triages **every**
@@ -213,9 +231,13 @@ intent — `promoted-now` (start soon) or `promoted` (start later) — and a
   recursion carve-out below). The user picks one. On
   "brainstorm now" it invokes `brainstorming` for the chosen item as the
   top-level cycle (passing its `PB-NNNN`); the run the user originally invoked
-  is deferred — the promoted item's brainstorm runs as the top-level cycle,
-  and the user re-invokes their original request afterward. On "continue" the
-  offer repeats at the next non-promoted top-level run start until acted on.
+  is deferred. **The original invocation is captured** (the skill name plus the
+  user's one-line topic) alongside the promotion — as a `deferred-request:`
+  line in the promoted brainstorm's context file — so it is not left to the
+  user's memory (the same asymmetry this design exists to eliminate, applied to
+  the user's own intent). See "Resuming the deferred request" below. On
+  "continue" the offer repeats at the next non-promoted top-level run start
+  until acted on.
   Because the intent is
   persisted in the backlog, this works across sessions and needs no transient
   state.
@@ -246,6 +268,17 @@ caught by the sweep's revisit pass — no orphan. Only launches through the
 run-start offer carry the tag: a plain user-initiated brainstorm that doesn't
 go through the offer won't auto-close the entry — the sweep catches it the
 same way.
+
+**Resuming the deferred request:** when the user chose "brainstorm now" and a
+`deferred-request:` line was captured (above), the promoted brainstorm's
+convergence — the **same** hook that fires the `open → done` close-out flip, so
+no new pause is added — additionally offers: *"Resume what you originally
+started: '<deferred request>'?"* On yes, the orchestrator re-invokes the
+captured skill with the captured topic as the next top-level cycle; on no, the
+line is dropped. This closes the loop on **both** intents (the promoted idea and
+the user's original work), not just one. If the deferred brainstorm is abandoned
+before convergence, the `deferred-request:` line rides with its context file and
+the offer simply never fires — no orphaned prompt.
 
 ## Surfaces that change
 
@@ -338,7 +371,16 @@ interactive `AskUserQuestion`, not CI-automatable):
   - an abandoned promotion (launched outside the supported offer, or never
     launched) stays `open` under `promoted`/`promoted-now` and resurfaces in
     the sweep's optional revisit pass;
-  - a legacy entry with no `decision:` field is treated as `undecided`.
+  - a legacy entry with no `decision:` field is treated as `undecided`;
+  - **"Ask me later" / skip:** choosing "Ask me later" (own-spec/backlog set) or
+    leaving a fold-in-scoped decision question unanswered leaves the item
+    `decision: undecided` (no mute), and it re-fires at the next relevant run;
+    confirm it is distinct from "Keep open" (which sets `kept-open` and goes
+    quiet);
+  - **deferred-request resume:** after a "brainstorm now" launch, the promoted
+    brainstorm's convergence offers to resume the captured `deferred-request:`;
+    on yes the original skill+topic is re-invoked as the next top-level cycle;
+    on no (or an abandoned promoted brainstorm) no resume prompt fires.
 
 ## Non-goals
 
