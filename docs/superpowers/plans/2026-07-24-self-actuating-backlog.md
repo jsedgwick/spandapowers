@@ -174,10 +174,17 @@ The skill commits the backlog itself after the sweep, only if the file changed
 Full detail: spec § "The decision question sets" / "At the standalone sweep".
 ```
 
+- [ ] **Step 1b: Amend the Loop step-3 "No suggestions." early return so it doesn't bypass the sweep at standalone**
+
+The skill's Loop step 3 currently ends (`skills/product-advisor/SKILL.md` ~"If the agent returns exactly `No suggestions.` → note … and return (no gate, no write)") — this early return fires at **every** stage, so at `standalone` a run whose deep pass yields nothing new would return before the sweep and never triage stale `undecided` items (defeating the catch-all exactly when the backlog has rotted). The spec requires the pass-1 triage offer to be "made at **every** standalone run" (§ "At the standalone sweep"). Amend that early return: at `stage=standalone`, "No suggestions." skips the digest but still **falls through to the Standalone sweep** (and its self-commit) before returning; the early "return (no gate, no write)" applies only to the spec/plan/impl stages.
+
 - [ ] **Step 2: Verify**
 
 Run: `grep -n "Standalone sweep\|Always-offered triage\|Optional revisit\|sweep is exempt\|self-commit\|commits the backlog itself" skills/product-advisor/SKILL.md`
 Expected: sweep passes present.
+
+Run: `grep -n "No suggestions.*standalone\|standalone.*sweep\|falls through to the" skills/product-advisor/SKILL.md`
+Expected: the step-3 early return is qualified so standalone falls through to the sweep even on "No suggestions."
 
 - [ ] **Step 3: Commit**
 
