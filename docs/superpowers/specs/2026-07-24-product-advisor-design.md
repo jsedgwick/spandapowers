@@ -148,7 +148,7 @@ Status: open | done | wontfix. Do not delete entries — set status instead.
 ## PB-0007 — Offline-first sync for the mobile client
 - status: open
 - summary: Let mobile users keep working offline and sync when reconnected
-- origin: impl · 2026-07-24 · spec "realtime-collab"
+- origin: impl · 2026-07-24 · plan "realtime-collab"
 - value: <full prose — who it's for, what problem it solves, why now, the
   evidence in the artifact/codebase that prompted it>
 - suggestion: <full prose — rough shape, sequencing, adjacent opportunities>
@@ -184,9 +184,12 @@ Status: open | done | wontfix. Do not delete entries — set status instead.
   prose. On resurface the skill re-injects this stored prose into the surfaced
   output, so a resurfaced idea arrives with its argument intact — the agent
   never re-derives it.
-- **Origin line** — stage · date · `origin_ref` (the spec name at spec stage,
-  the plan name at plan stage, the run's plan/spec name at impl), for
-  traceability.
+- **Origin line** — stage · date · `{kind} "{origin_ref}"`, for traceability.
+  `origin_ref` is the bare artifact name; the skill composes the kind word and
+  quotes. Kind is deterministic per stage: `spec` at spec stage, `plan` at plan
+  stage, and **`plan` at impl** (SDD always executes a plan, so an impl-origin
+  idea traces to that plan). At `standalone`, `origin_ref` is the literal
+  `manual` and no kind word/quotes are added (bare `standalone · date · manual`).
 - **De-dup on write** — performed by the **skill** (host orchestration), never
   the agent. New ideas are checked against `open`, `wontfix`, **and** `done`
   entries via exact `PB-NNNN` collisions and title-normalized `summary`
