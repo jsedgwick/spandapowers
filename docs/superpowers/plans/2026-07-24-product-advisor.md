@@ -56,7 +56,7 @@ Write the following to `agents/product-advisor.md` (shown in a 4-backtick fence;
 ---
 name: product-advisor
 description: |
-  Product-lens advisor for a Superpowers-driven artifact (spec, plan, or impl). Dispatched by the product-advisor skill — as Fable at spec/plan (light) and Opus at impl (deep). Reads the artifact and the open backlog, returns product/functional suggestions (missing capabilities, natural feature surfaces, product risks, UX friction) — never implementation tweaks. Does not edit code, the artifact, or the backlog.
+  Product-lens advisor for a Superpowers-driven artifact (spec, plan, impl, or standalone). Dispatched by the product-advisor skill — as Fable at spec/plan (light) and Opus at impl and standalone (deep). Reads the artifact and the open backlog, returns product/functional suggestions (missing capabilities, natural feature surfaces, product risks, UX friction) — never implementation tweaks. Does not edit code, the artifact, or the backlog.
 model: inherit
 ---
 
@@ -145,7 +145,7 @@ Silence is an encouraged outcome. Do not manufacture ideas to appear useful — 
 
 - [ ] **Step 2: Verify the file is well-formed**
 
-Run: `head -5 agents/product-advisor.md`
+Run: `head -8 agents/product-advisor.md`
 Expected: starts with `---`, has `name: product-advisor`, a `description:` line, `model: inherit`, then a closing `---`.
 
 Run: `grep -c "No suggestions." agents/product-advisor.md`
@@ -177,7 +177,7 @@ Write the following to `skills/product-advisor/SKILL.md` (shown in a 4-backtick 
 ````markdown
 ---
 name: product-advisor
-description: "Non-blocking product-lens advisory pass run at Superpowers checkpoints. Dispatched by brainstorming (spec), writing-plans (plan), and subagent-driven-development (impl) AFTER their burndown pass and BEFORE their user-review gate. Dispatches a single product-advisor agent (Fable+light at spec/plan, Opus+deep at impl), reads/writes a persistent product backlog, de-dupes, and surfaces product/functional ideas — fold-in offers at the spec/plan gates, an end-of-run digest at impl. Never edits the artifact, never blocks a run."
+description: "Non-blocking product-lens advisory pass run at Superpowers checkpoints. Dispatched by brainstorming (spec), writing-plans (plan), and subagent-driven-development (impl) AFTER their burndown pass and BEFORE their user-review gate. Dispatches a single product-advisor agent (Fable+light at spec/plan, Opus+deep at impl), reads/writes a persistent product backlog, de-dupes, and surfaces product/functional ideas — fold-in offers at the spec/plan gates, an end-of-run digest at impl. Never edits the artifact, never blocks a run. Also invokable directly by the user (or via the /product-advisor slash command) as a standalone deep pass (Opus) over the whole docs/ tree + codebase."
 ---
 
 # Product Advisor
@@ -196,7 +196,7 @@ Run a single, non-blocking product-lens pass on the converged artifact. Surface 
 - `artifact_path` — the converged spec/plan; at `impl` and `standalone` **always the repo root**
 - `diff_scope` — impl only: `{ diff_base, diff_paths }`. Standalone has none.
 - `backlog_path` — path to `docs/superpowers/product-backlog.md`
-- `origin_ref` — the **bare** spec name (spec stage), plan name (plan stage), or the run's plan/spec name (impl) — no kind word, no quotes; the skill adds those when composing the `origin:` stamp (step 5). At `standalone` it defaults to `manual`. Stays with the skill; used only for the `origin:` stamp — **not** part of the agent prompt.
+- `origin_ref` — the **bare** spec name (spec stage), plan name (plan stage), or the run's plan name (impl — the stamp kind at impl is always `plan`) — no kind word, no quotes; the skill adds those when composing the `origin:` stamp (step 5). At `standalone` it defaults to `manual`. Stays with the skill; used only for the `origin:` stamp — **not** part of the agent prompt.
 
 `standalone` is the **user-triggered** mode: the skill may be invoked directly (via the `/product-advisor` slash command or a plain skill request) with no parent. At `standalone`, `artifact_path` is the repo root, there is no `diff_scope`, the agent does a deep pass over the whole `docs/` tree + codebase, and — since no parent owns the invocation — the skill commits its own backlog append (see Parent commit ownership). `advisor_skip` does not apply (the user explicitly asked for it).
 
@@ -248,7 +248,7 @@ These post-gate transitions are performed by the **parent skill** (which owns th
      - match with a `wontfix`/`done` entry → **dropped** (optionally surfaced as "previously dismissed: PB-NNNN"); never appended.
      - otherwise → genuinely new.
 
-5. **Persist.** Append **all** genuinely-new ideas (including `fold-in`-scoped ones) to `backlog_path`, each with: a fresh `PB-NNNN`; `status: open`; the agent's `summary` copied **verbatim** as both the entry heading title and the `summary:` line; an `origin:` stamp of `{stage} · {current_date} · {kind} "{origin_ref}"` — where `{kind}` names the origin artifact type (`spec` or `plan`) and the skill composes the kind word and quotes around the bare `origin_ref` (e.g., `spec · 2026-07-24 · spec "some-feature"`). **Exception — `standalone`:** `origin_ref` is the literal `manual` (not an artifact name), so the stamp is the bare `standalone · {current_date} · manual` with no kind word or quotes. Also append the full `value`/`suggestion` prose. The skill writes the file; the agent never touches it. This skill makes **no commit** — the parent commits the append (see Parent commit ownership).
+5. **Persist.** Append **all** genuinely-new ideas (including `fold-in`-scoped ones) to `backlog_path`, each with: a fresh `PB-NNNN`; `status: open`; the agent's `summary` copied **verbatim** as both the entry heading title and the `summary:` line; an `origin:` stamp of `{stage} · {current_date} · {kind} "{origin_ref}"` — where `{kind}` is determined by stage: `spec` at spec stage, `plan` at plan stage, and `plan` at impl (SDD always executes a plan); the skill composes the kind word and quotes around the bare `origin_ref` (e.g., `spec · 2026-07-24 · spec "some-feature"`). **Exception — `standalone`:** `origin_ref` is the literal `manual` (not an artifact name), so the stamp is the bare `standalone · {current_date} · manual` with no kind word or quotes. Also append the full `value`/`suggestion` prose. The skill writes the file; the agent never touches it. This skill makes **no commit** at spec/plan/impl — the parent commits the append (see Parent commit ownership); at standalone, where no parent exists, the skill commits its own append.
 
 6. **Surface** (stage-dependent). Order suggestions by `confidence` (high → med → low); show the confidence as a tag on each. Resurfaced ideas carry the fresh `scope-hint`/`confidence` the agent emitted, so they classify and sort like new ones.
    - **spec / plan** — return the suggestions to the parent for presentation at its existing review gate: "the advisor surfaced N product ideas; the `fold-in` ones I can add to the {spec|plan} now; all are logged `open` in the backlog." `own-spec`/`backlog` ideas are mentioned, not folded.
@@ -259,9 +259,9 @@ These post-gate transitions are performed by the **parent skill** (which owns th
 
 ## Parent commit ownership
 
-The skill writes the backlog but never commits. Every stage has a named committer:
+The skill writes the backlog and, except at standalone, never commits — a parent owns the commit. Every stage has a named committer:
 
-- **spec** — `brainstorming` stages and commits the backlog append after its step-9 gate resolves (together with any accepted fold-in edits, or on its own if none accepted).
+- **spec** — `brainstorming` stages and commits the backlog append after its user-review (spec-review) gate resolves (together with any accepted fold-in edits, or on its own if none accepted).
 - **plan** — `writing-plans` does the same after its plan-review gate.
 - **impl** — SDD commits the backlog append **before** invoking `finishing-a-development-branch`, so the tree is clean entering finishing. (The impl digest is print-only, so the append is the only advisor artifact to commit.)
 - **standalone** — no parent exists, so **the skill commits the backlog append itself** after writing it (`git add docs/superpowers/product-backlog.md && git commit -m "docs(product-backlog): capture standalone product ideas"`), only if the file changed.
@@ -306,7 +306,7 @@ Run: `grep -n "^[0-9]*\. \*\*\|Burndown review pass\|User reviews written spec\|
 Expected: see the numbered checklist items (step 8 burndown, step 9 user-reviews), the `Burndown skip detection` precondition, and the `## Process Flow` dot diagram. Note the line numbers.
 
 Run: `grep -cE "^[0-9]+\. \*\*" skills/brainstorming/SKILL.md`
-Expected: record this count (the number of top-level numbered checklist items) — used to verify the renumber in Step 5.
+Expected: record this count (the number of top-level numbered checklist items) — the baseline for the insertion/renumber performed in Steps 3–4, verified in Step 6.
 
 - [ ] **Step 2: Add the `advisor_skip` detection precondition**
 
@@ -351,6 +351,9 @@ Expected: ≥4 (skip detection, the new step, the post-gate handling, the diagra
 
 Run: `grep -n "Product advisory pass" skills/brainstorming/SKILL.md`
 Expected: at least one match in the Checklist and one in the Process Flow diagram.
+
+Run: `grep -cE "^[0-9]+\. \*\*" skills/brainstorming/SKILL.md`
+Expected: the Step 1 baseline count + 1 (exactly one new numbered step — the advisory pass — was inserted; the renumber in Step 4 preserved all the others).
 
 - [ ] **Step 7: Commit**
 
@@ -448,7 +451,7 @@ If `advisor_skip` is true (re-check intent here; last-write wins): skip this sec
 
 **If the freshly-derived `diff_paths` is empty** (no files changed this run): skip the product advisor entirely — nothing was built, nothing to advise on.
 
-Otherwise invoke the `product-advisor` skill with `stage=impl`, `artifact_path=<repo root>` (always the repo root at impl), `diff_scope={ diff_base, diff_paths }` (as derived above), `backlog_path=docs/superpowers/product-backlog.md`, `origin_ref=<the run's plan/spec name>`. Depth and model come from the skill's stage mapping — never pass them. The skill emits an **end-of-run digest** (print-only — no gate, no file written) and appends any new ideas to the backlog as `open`.
+Otherwise invoke the `product-advisor` skill with `stage=impl`, `artifact_path=<repo root>` (always the repo root at impl), `diff_scope={ diff_base, diff_paths }` (as derived above), `backlog_path=docs/superpowers/product-backlog.md`, `origin_ref=<the run's plan name>`. Depth and model come from the skill's stage mapping — never pass them. The skill emits an **end-of-run digest** (print-only — no gate, no file written) and appends any new ideas to the backlog as `open`.
 
 **Commit the backlog append before invoking `finishing-a-development-branch`** so the tree is clean entering finishing:
 
@@ -752,7 +755,7 @@ Expected:
 Expected:
 - The output is a **printed digest** — no file other than the backlog is written, and there is no fold-in gate/prompt.
 - No suggestion carries `scope-hint: fold-in`.
-- Every emitted idea is appended to the backlog as `status: open`.
+- Every emitted idea is appended to the backlog as `status: open`, with an `origin:` line stamped `impl · <today> · plan "<plan name>"` (kind is always `plan` at impl — SDD always executes a plan).
 
 ## Procedure 6: Standalone (manual) mode
 
