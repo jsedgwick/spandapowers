@@ -23,6 +23,8 @@ You MUST create a task for each of these items and complete them in order:
 
 **Burndown skip detection (precondition).** Before starting any checklist step, check whether the user has expressed an intent to skip the burndown review for this run (e.g., "skip the burndown for this one"). Treat ambiguous intent ("maybe skip it") as not skipping (conservative default). If a clear skip intent is detected, set `burndown_skip = true`; otherwise leave it unset. (Same wording is used in writing-plans and subagent-driven-development to keep the contract consistent across all three parent skills.)
 
+**Product-advisor skip detection (precondition).** Independently of `burndown_skip`, check whether the user has expressed an intent to skip the product advisor for this run (e.g., "skip the product advisor", "no product ideas this run"). Use the same detection discipline as `burndown_skip` (conservative default: ambiguous intent = do not skip). If a clear skip intent is detected, set `advisor_skip = true`; otherwise leave it unset. A user may skip one review and keep the other — the two flags are independent.
+
 1. **Explore project context** — check files, docs, recent commits
 2. **Offer visual companion** (if topic will involve visual questions) — this is its own message, not combined with a clarifying question. See the Visual Companion section below.
 3. **Ask clarifying questions** — one at a time, understand purpose/constraints/success criteria
@@ -43,8 +45,11 @@ You MUST create a task for each of these items and complete them in order:
    1. Write `<artifact_basename>.context.md` alongside the spec containing a best-effort summary of the user's original request, locked-in design decisions, and explicit non-goals (sections may be empty if not produced during the brainstorm).
    2. Confirm the file was actually created before invoking burndown-reviews: `[ -f <artifact_basename>.context.md ]`. If the file is missing, write a minimal placeholder ("(no context captured)") rather than passing a non-existent path to burndown-reviews — a missing predecessor file would silently fail at reviewer dispatch.
    3. Invoke the `burndown-reviews` skill with `stage=spec`, `artifact_path=<spec path>`, `predecessor=<context file path>`, `fixer_model=fable`. Wait for the loop to terminate. The loop's trajectory report goes to the user as part of its return.
-9. **User reviews written spec** — ask user to review the spec file before proceeding
-10. **Transition to implementation** — invoke writing-plans skill to create implementation plan
+9. **Product advisory pass (NEW)** — if `advisor_skip` is true (re-check intent here; last-write wins), skip this step. Otherwise invoke the `product-advisor` skill with `stage=spec`, `artifact_path=<spec path>`, `backlog_path=docs/superpowers/product-backlog.md`, `origin_ref=<spec name>`. It returns product suggestions (or "no suggestions"). Hold them for the user-review gate (next step): present the `fold-in` ones there as "want to fold any of these into the spec before we plan?", and mention `own-spec`/`backlog` ones. Do NOT add a second pause — the suggestions ride the existing spec-review gate.
+10. **User reviews written spec** — ask user to review the spec file before proceeding
+
+   After the gate resolves, apply the product-backlog lifecycle for any advisor suggestions: accepted fold-ins `open → done` (resolution: folded into the spec) and apply the edit to the spec; explicitly dismissed ideas `open → wontfix` (resolution: the user's reason); everything else stays `open`. Then, only if the advisor actually ran and wrote to `docs/superpowers/product-backlog.md` (the file exists and is dirty), stage and commit it — together with any accepted fold-in spec edits, or on its own: an append with no accepted fold-ins is still committed. On a `No suggestions.` run or when `advisor_skip` was set, nothing was written — skip the commit (there is nothing to stage, and a bare `git add`+`git commit` would error or make an empty commit).
+11. **Transition to implementation** — invoke writing-plans skill to create implementation plan
 
 ## Process Flow
 
@@ -61,6 +66,7 @@ digraph brainstorming {
     "Write design doc" [shape=box];
     "Spec self-review\n(fix inline)" [shape=box];
     "Burndown review pass" [shape=box];
+    "Product advisory pass" [shape=box];
     "User reviews spec?" [shape=diamond];
     "Invoke writing-plans skill" [shape=doublecircle];
 
@@ -77,7 +83,8 @@ digraph brainstorming {
     "User approves design?" -> "Write design doc" [label="yes"];
     "Write design doc" -> "Spec self-review\n(fix inline)";
     "Spec self-review\n(fix inline)" -> "Burndown review pass";
-    "Burndown review pass" -> "User reviews spec?";
+    "Burndown review pass" -> "Product advisory pass";
+    "Product advisory pass" -> "User reviews spec?";
     "User reviews spec?" -> "Write design doc" [label="changes requested"];
     "User reviews spec?" -> "Invoke writing-plans skill" [label="approved"];
 }
