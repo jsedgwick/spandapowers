@@ -312,7 +312,12 @@ behavior lives in the skill):
   self-drive the two-pass sweep and its question sets, then self-commit.
 - **`skills/brainstorming/SKILL.md`** — at run start, check the backlog for
   `promoted-now` items and surface the launch offer (reads the backlog at run
-  start; **not relevance-filtered**). At the User Review Gate, drive the
+  start; **not relevance-filtered**); when the user picks "brainstorm now" here,
+  capture *this* run's own original invocation (skill + one-line topic) and pass
+  it, with `PB-NNNN`, into the launched brainstorm — symmetric with
+  writing-plans/SDD, so a promoted item launched from a brainstorming run start
+  doesn't silently drop the user's original brainstorming request. At the User
+  Review Gate, drive the
   per-item question sets over the eligibility list, apply outcomes, perform
   fold-in edits, then the existing backlog commit. Handle the
   promotion-close-out flip when a spec launched from a promoted item converges
