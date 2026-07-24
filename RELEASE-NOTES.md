@@ -1,6 +1,6 @@
 # Superpowers Release Notes
 
-## Unreleased — Product Advisor
+## v5.0.8-btc.3 (2026-07-24) — Product Advisor
 
 ### product-advisor — product-lens advisory pass
 
