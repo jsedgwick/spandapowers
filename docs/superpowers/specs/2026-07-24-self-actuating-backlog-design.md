@@ -40,7 +40,7 @@ follow-through, not nagging.
    items relevant to the current artifact; no new relevance machinery is added.
 2. **Standalone sweep is the catch-all.** The user-triggered `/product-advisor`
    standalone run doubles as the "review everything" surface: after its deep-pass
-   digest it triages **all** still-`undecided` items, and optionally revisits
+   digest it always offers to triage **all** still-`undecided` items, and optionally revisits
    decided-but-open ones (see "At the standalone sweep" for the two-pass scope).
    This guarantees nothing rots without ever injecting off-topic prompts into
    unrelated work.
@@ -100,8 +100,10 @@ written before this field existed) therefore become eligible automatically — n
 migration step.
 
 **Uniform persist:** the skill writes every new item `decision: undecided` at
-persist time (skill step 5). The spec/plan gate then decides it **in the same
-run**; impl leaves it `undecided`; standalone persists `undecided`, then may
+persist time (skill step 5). The spec/plan gate then decides it in the same
+run (subject to the 4-item cap — overflow new items stay `undecided` and
+resurface later); impl leaves it `undecided`; standalone persists `undecided`,
+then may
 decide it via the sweep in the same run. A run aborted mid-decision leaves
 items `undecided` — they resurface later; no data is lost.
 
@@ -158,10 +160,13 @@ resurface at the next relevant run or in the sweep.
 
 The sweep's scope is defined here, once, in two passes:
 
-1. **Mandatory triage of `undecided` items.** After the deep-pass digest, if any
-   `undecided` open items exist, offer: *"N open ideas have never been decided —
-   triage them now?"* If yes, run the same per-item flow over **all** `undecided`
-   items (not relevance-filtered — this is the deliberate clear-house).
+1. **Always-offered triage of `undecided` items.** ("Always-offered" means the
+   triage offer is made at **every** standalone run — unlike pass 2's
+   conditional second offer — never that triage runs without the user's
+   consent.) After the deep-pass digest, if any `undecided` open items exist,
+   offer: *"N open ideas have never been decided — triage them now?"* If yes,
+   run the same per-item flow over **all** `undecided` items (not
+   relevance-filtered — this is the deliberate clear-house).
 2. **Optional revisit of decided-but-open items.** Then, if any `kept-open`
    items or still-`open` `promoted`/`promoted-now` items (i.e., any promoted
    item whose brainstorm hasn't converged yet) exist, offer a second pass:
@@ -201,14 +206,17 @@ intent — `promoted-now` (start soon) or `promoted` (start later) — and a
   run start, before its normal work, that skill checks the backlog for
   `promoted-now` items and offers: *"You have N idea(s) promoted to start now
   — brainstorm one now, or continue?"* When N > 1, the offer lists the
-  `promoted-now` items as `AskUserQuestion` options (respecting the 4-option
-  cap; if more than 4 are pending, list the 4 oldest by origin date and
-  re-offer the remainder at the next run start) and the user picks one. On
+  `promoted-now` items as `AskUserQuestion` options alongside a **"Continue"**
+  option — at most **3** items plus "Continue," respecting the 4-option cap.
+  If more than 3 are pending, list the 3 oldest by origin date; the remainder
+  are re-offered at the next **non-promoted** top-level run start (see the
+  recursion carve-out below). The user picks one. On
   "brainstorm now" it invokes `brainstorming` for the chosen item as the
   top-level cycle (passing its `PB-NNNN`); the run the user originally invoked
   is deferred — the promoted item's brainstorm runs as the top-level cycle,
   and the user re-invokes their original request afterward. On "continue" the
-  offer repeats at the next run start until acted on. Because the intent is
+  offer repeats at the next non-promoted top-level run start until acted on.
+  Because the intent is
   persisted in the backlog, this works across sessions and needs no transient
   state.
 - **`promoted` (later)**: no proactive launch offer; it is re-promptable for
@@ -219,12 +227,14 @@ intent — `promoted-now` (start soon) or `promoted` (start later) — and a
 The run-start launch check is **not relevance-filtered** — `promoted-now`
 items surface regardless of the current artifact.
 
-**Recursion carve-out:** a `brainstorming` run invoked via this launch path
-(i.e., carrying a `Promoted-from: PB-NNNN`) skips the run-start `promoted-now`
-offer for that item — the launched run never re-offers the item it was
-launched to brainstorm. Without this, the launched run's own run-start check
-would re-find the same still-`promoted-now` entry (it flips to `done` only at
-spec convergence) and re-offer it, recursing.
+**Recursion carve-out:** a top-level run invoked via this launch path (i.e.,
+carrying a `Promoted-from: PB-NNNN`) skips the run-start `promoted-now` check
+**entirely** — it never re-offers the item it was launched to brainstorm, and
+it does not offer any other pending `promoted-now` items either (no
+offer-chaining). Any remaining `promoted-now` items are re-offered at the
+next **non-promoted** top-level run start. Without the carve-out, the launched
+run's own run-start check would re-find the same still-`promoted-now` entry
+(it flips to `done` only at spec convergence) and re-offer it, recursing.
 
 **Promotion close-out:** the launch passes `PB-NNNN` into the `brainstorming`
 invocation; `brainstorming` records it in the new spec's context file as a
@@ -318,7 +328,8 @@ interactive `AskUserQuestion`, not CI-automatable):
     top-level run (`brainstorming`, `writing-plans`, or
     `subagent-driven-development`), including in a later session, and on
     "brainstorm now" starts the promoted item's brainstorm as the top-level
-    cycle; on "continue" the offer repeats at the next run start;
+    cycle; on "continue" the offer repeats at the next non-promoted top-level
+    run start;
   - with 5+ eligible items at one spec/plan gate, exactly the **4
     highest-confidence** items are prompted; the rest stay `undecided` and
     resurface later;
