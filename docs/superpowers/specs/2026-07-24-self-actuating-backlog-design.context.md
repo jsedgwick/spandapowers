@@ -28,20 +28,25 @@ refines the hard half of PB-0001.
   "triage multi-select fallback", which is infeasible under AskUserQuestion's
   4-option cap.)
 - **Own-brainstorm → ask "now or later" per item (user chose over tag-only /
-  launch-now).** "Now" = launch at the current run's handoff boundary (never a
-  nested brainstorm); "later" = leave promoted/ready.
+  launch-now).** Refined during round-2 burndown to a single, persisted,
+  cross-session mechanism: "now" (`promoted-now`) surfaces a launch offer at the
+  START of the next top-level run (brainstorming/writing-plans/SDD), repeating
+  until acted on; "later" (`promoted`) surfaces only in the sweep's revisit pass.
+  Never nested, never preempting in-flight work.
 - **Decided items go quiet:** `kept-open` resurfaces as a mention but never
-  re-prompts; revisit via the sweep.
+  re-prompts; revisit via the sweep's revisit pass.
 - **New `decision:` field** on backlog entries: `undecided` | `kept-open · date`
-  | `promoted · date`. Missing field = `undecided` (backward compatible with the
-  existing PB-0001..0003). All new items persist `undecided`; spec/plan gate
-  decides them same-run.
+  | `promoted · date` | `promoted-now · date`. Missing field = `undecided`
+  (backward compatible with the existing PB-0001..0003). All new items persist
+  `undecided`; spec/plan gate decides them same-run.
 - **Agent unchanged** — all decision logic host-side (skill + parents); agent
   stays read-only.
-- **Four surfaces change:** product-advisor skill (decision field + eligibility
+- **Five surfaces change:** product-advisor skill (decision field + eligibility
   list + standalone sweep), brainstorming (spec-gate decision flow + promotion
-  close-out), writing-plans (Execution-Handoff decision flow), standalone command
-  (sweep behavior lives in the skill).
+  close-out + run-start launch check), writing-plans (Execution-Handoff decision
+  flow + run-start launch check), subagent-driven-development (run-start launch
+  check), and the standalone command (invocation unchanged; sweep behavior lives
+  in the skill).
 - **Promotion close-out:** a promoted item's launched brainstorm is tagged with
   the PB-id so its spec completion flips the entry to `done`.
 

@@ -26,7 +26,10 @@ management.
 Preserve the advisor's existing **staged-cost / "pause only while it's cheap and
 relevant"** design. Decision prompts must never nag: they fire only where a pause
 already exists (spec/plan gates) and only for items relevant to the work in flight
-— plus one deliberate, user-triggered clear-house sweep so nothing rots forever.
+— plus one deliberate, user-triggered clear-house sweep so nothing rots forever,
+and one run-start launch offer (see "Own-brainstorm → now" mechanics) that exists
+only because the user explicitly opted an item into "start now" — user-invited
+follow-through, not nagging.
 
 ## Locked-in decisions
 
@@ -197,17 +200,31 @@ intent — `promoted-now` (start soon) or `promoted` (start later) — and a
   `subagent-driven-development` invocation, in this or any later session. At
   run start, before its normal work, that skill checks the backlog for
   `promoted-now` items and offers: *"You have N idea(s) promoted to start now
-  — brainstorm one now, or continue?"* On "brainstorm now" it invokes
-  `brainstorming` for that item as the top-level cycle (passing its
-  `PB-NNNN`); on "continue" the offer repeats at the next run start until
-  acted on. Because the intent is persisted in the backlog, this works across
-  sessions and needs no transient state.
-- **`promoted` (later)**: no proactive offer; the item surfaces only in the
-  standalone sweep's revisit pass (consistent with locked decision 5 —
-  decided items go quiet).
+  — brainstorm one now, or continue?"* When N > 1, the offer lists the
+  `promoted-now` items as `AskUserQuestion` options (respecting the 4-option
+  cap; if more than 4 are pending, list the 4 oldest by origin date and
+  re-offer the remainder at the next run start) and the user picks one. On
+  "brainstorm now" it invokes `brainstorming` for the chosen item as the
+  top-level cycle (passing its `PB-NNNN`); the run the user originally invoked
+  is deferred — the promoted item's brainstorm runs as the top-level cycle,
+  and the user re-invokes their original request afterward. On "continue" the
+  offer repeats at the next run start until acted on. Because the intent is
+  persisted in the backlog, this works across sessions and needs no transient
+  state.
+- **`promoted` (later)**: no proactive launch offer; it is re-promptable for
+  a decision only in the standalone sweep's revisit pass — gate resurfaces
+  remain mentions per the prompt-eligibility rule (consistent with locked
+  decision 5 — decided items go quiet).
 
 The run-start launch check is **not relevance-filtered** — `promoted-now`
 items surface regardless of the current artifact.
+
+**Recursion carve-out:** a `brainstorming` run invoked via this launch path
+(i.e., carrying a `Promoted-from: PB-NNNN`) skips the run-start `promoted-now`
+offer for that item — the launched run never re-offers the item it was
+launched to brainstorm. Without this, the launched run's own run-start check
+would re-find the same still-`promoted-now` entry (it flips to `done` only at
+spec convergence) and re-offer it, recursing.
 
 **Promotion close-out:** the launch passes `PB-NNNN` into the `brainstorming`
 invocation; `brainstorming` records it in the new spec's context file as a
@@ -222,7 +239,9 @@ same way.
 
 ## Surfaces that change
 
-The `product-advisor` **agent is unchanged**. Five host-side surfaces change:
+The `product-advisor` **agent is unchanged**. Four host-side surfaces change
+(plus the standalone command, whose invocation is unchanged — the sweep
+behavior lives in the skill):
 
 - **`skills/product-advisor/SKILL.md`** — parse/write the `decision:` field
   (missing = `undecided`); persist new items `decision: undecided`; return to the
@@ -234,8 +253,9 @@ The `product-advisor` **agent is unchanged**. Five host-side surfaces change:
   start; **not relevance-filtered**). At the User Review Gate, drive the
   per-item question sets over the eligibility list, apply outcomes, perform
   fold-in edits, then the existing backlog commit. Handle the
-  promotion-close-out flip when a spec launched from a promoted item (carrying
-  its `Promoted-from: PB-NNNN` line) converges.
+  promotion-close-out flip when a spec launched from a promoted item converges
+  — the `Promoted-from: PB-NNNN` line lives in the spec's **context file**, and
+  the convergence check reads it from there.
 - **`skills/writing-plans/SKILL.md`** — the same run-start `promoted-now`
   launch check (backlog read at run start, not relevance-filtered), plus the
   same decision flow at the Execution Handoff.
@@ -245,9 +265,11 @@ The `product-advisor` **agent is unchanged**. Five host-side surfaces change:
 - **`commands/product-advisor.md`** (standalone) — unchanged invocation; the sweep
   behavior lives in the skill.
 
-Existing control flow in each parent is untouched — the decision prompts slot into
-pauses that already exist, and "now" launches only via the single run-start
-offer defined in the mechanics section above.
+Apart from the decision prompts replacing the ad-hoc fold-in-offer presentation
+at the spec/plan gates (see the amendments list below), existing control flow in
+each parent is untouched — the prompts slot into pauses that already exist, and
+"now" launches only via the single run-start offer defined in the mechanics
+section above.
 
 **Relationship to the product-advisor spec:** this spec **amends**
 `docs/superpowers/specs/2026-07-24-product-advisor-design.md`. The
@@ -259,6 +281,10 @@ supersedes them, **including** (non-exhaustively):
   decisions;
 - the ownership split — post-gate transitions remain parent-owned at
   spec/plan while the skill self-drives decisions only at standalone;
+- the ad-hoc fold-in-offer presentation at the spec/plan gates (SKILL.md step
+  6) — subsumed by the four-option decision prompt: a `fold-in`-scoped item is
+  offered fold-in via the prompt's "Fold in now" option, not a separate ask —
+  no double-ask;
 - the gate treatment of `own-spec`- and `backlog`-scoped items — the original
   spec/SKILL.md's "logged open and mentioned — not folded, not auto-dismissed"
   is superseded by the three-option decision prompt;
