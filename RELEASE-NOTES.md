@@ -1,5 +1,27 @@
 # Superpowers Release Notes
 
+## Unreleased — Product Advisor
+
+### product-advisor — product-lens advisory pass
+
+A new non-blocking advisory that runs at the spec, plan, and impl checkpoints
+alongside burndown-reviews, through a **product** lens rather than an
+implementation one. It surfaces product/functional ideas — missing
+capabilities, natural feature surfaces, product risks, UX friction — and
+never implementation tweaks (those remain the burndown reviewers' domain).
+
+- New skill `product-advisor` and agent `product-advisor` (Fable+light at
+  spec/plan, Opus+deep at impl and standalone).
+- Persistent, bidirectional `docs/superpowers/product-backlog.md`: ideas are
+  remembered across runs, relevant open ideas are resurfaced, dismissed ideas
+  are never re-pitched.
+- Suggestions ride the parents' existing pauses (fold-in offered): the
+  spec-review gate at spec, the Execution Handoff at plan; at impl they arrive
+  as a print-only end-of-run digest.
+- New `/product-advisor` slash command for an on-demand **standalone** deep
+  pass over the whole `docs/` tree + codebase, any time.
+- Independent `advisor_skip` intent, separate from `burndown_skip`.
+
 ## v5.0.7+btc.1 (2026-05-04) — Fork divergence
 
 This is a fork release on `btc/superpowers`, layered on top of upstream v5.0.7. Build-metadata suffix `+btc.1` keeps the fork from sorting below upstream in semver comparisons.
