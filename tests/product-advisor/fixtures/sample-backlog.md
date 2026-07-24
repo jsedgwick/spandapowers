@@ -10,13 +10,13 @@ Status: open | done | wontfix. Do not delete entries — set status instead.
 - value: A user who deletes a note by mistake currently has no way to get it back; loss of a note is permanent and silent, which erodes trust in the app as a place to keep anything important.
 - suggestion: Add a soft-delete "trash" that holds deleted notes for 30 days with a one-tap restore, before permanent deletion.
 
-## PB-0002 — Full-text search across notes
+## PB-0002 — Organize notes with tags or folders
 - status: wontfix
-- summary: Full-text search across notes
+- summary: Organize notes with tags or folders
 - origin: spec · 2026-07-20 · spec "note-taking-app"
-- value: Users with many notes can't find one by its contents.
-- suggestion: Add a search box that matches title and body.
-- resolution: Declined 2026-07-21 — out of scope for v1; revisit after sync lands.
+- value: With only a flat newest-first list, a user with many notes has no way to group related notes; finding a related set means scrolling the whole list.
+- suggestion: Let notes carry tags (or live in folders) and filter the list by tag.
+- resolution: Declined 2026-07-21 — v1 stays a flat list; revisit once note volume justifies it.
 
 ## PB-0003 — Pin important notes to the top
 - status: done

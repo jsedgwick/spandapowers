@@ -328,12 +328,14 @@ Non-blocking: never edits the artifact, never gates convergence.
    (the agent never touches it) but makes no commit of its own — the **parent**
    commits the backlog append, keeping history attributable to the stage, and
    every stage has a named committer: at spec, `brainstorming` stages and
-   commits the append after its gate resolves (together with any accepted
-   fold-in edits, or on its own if no fold-in was accepted); at plan,
+   commits when the backlog is dirty after its gate resolves — whether the
+   dirtiness is a new append *or* a status transition on a resurfaced idea
+   (together with any accepted fold-in edits, or on its own); at plan,
    `writing-plans` does the same; at impl, SDD commits the backlog append
    **before** invoking `finishing-a-development-branch`, so the tree is clean
    entering finishing; at `standalone` there is no parent, so **the skill
-   commits the backlog append itself** after writing it. The impl digest is print-only — no digest file is ever
+   commits the backlog append itself** after writing it (a failed self-commit
+   is non-fatal — the file is still written for the user to commit manually). The impl digest is print-only — no digest file is ever
    written, so the backlog append is the only advisor artifact to commit at
    impl. Fold-in-scoped entries are transitioned by the parent after its gate
    resolves (step 6).

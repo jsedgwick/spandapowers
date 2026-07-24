@@ -16,6 +16,8 @@
 
 **Fence note:** several file bodies below contain nested triple-backtick code blocks. Each such file's content is shown inside a **4-backtick** outer fence (` ```` `) so the inner triple-backtick fences don't terminate it early. When writing those files, emit only the inner content (starting at the `---` frontmatter), not the 4-backtick wrapper.
 
+**Post-merge polish (2026-07-24):** after this plan was implemented and merged, the shipped files received minor polish beyond the snapshots embedded below — the spec/plan gate & Execution-Handoff messages now mention the advisor fold-in offer; `no-suggestions-spec` forecloses stdin; `sample-backlog` PB-0002 became a wontfix "tags/folders" idea the note-taking fixture leaves open (so the wontfix-drop path is exercisable) with `MANUAL-VERIFICATION` Procedure 4 updated to match; the `product-advisor` skill gained a `## Spec` pointer and an explicit standalone-commit-failure guarantee; and the parent commit-condition clauses now key on "backlog dirty" (append *or* status transition) rather than "advisor wrote". **The shipped files are authoritative where they differ from the embedded snapshots below.**
+
 ---
 
 ## File Map

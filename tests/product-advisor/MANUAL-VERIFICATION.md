@@ -57,7 +57,7 @@ If any implementation tweak appears, the boundary is leaking — this is a skill
 Expected:
 - The "recover deleted notes" idea is recognized as matching **open** `PB-0001` — surfaced as a **resurface** (counted in `{m} resurfaced`), using PB-0001's **stored** prose; no duplicate entry is appended.
 - This holds on **either path**: whether the agent emits `kind: resurface PB-0001` directly (agent-side recognition via `open_backlog`), or emits a fresh `new-idea` whose `summary` normalizes to the same key (exercising the skill-side normalized-match backstop of Loop step 4), the observable result must be identical — PB-0001's stored prose surfaced, counted as resurfaced, no duplicate entry appended.
-- No idea matching **wontfix** `PB-0002` (full-text search) is re-pitched — if the agent raises search, the skill drops it (optionally noting "previously dismissed: PB-0002").
+- No idea matching **wontfix** `PB-0002` (organize notes with tags/folders) is re-pitched. The `should-provoke-spec` fixture leaves organization open (its Non-goals foreclose only sync/sharing/search), so the advisor is likely to raise tagging/grouping — when it does, the skill must **drop** it as matching the wontfix entry (optionally noting "previously dismissed: PB-0002"), exercising the wontfix-suppression path. If the advisor happens not to raise it this run, the path is simply not exercised (not a failure).
 - The backlog file's existing entries are not rewritten (status transitions only ever come from the parent gate, not this skill).
 
 ## Procedure 5: Impl fold-in prohibition

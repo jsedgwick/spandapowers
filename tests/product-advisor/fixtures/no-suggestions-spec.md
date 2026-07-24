@@ -9,4 +9,4 @@ A user wants the number of lines in a text file from the command line.
 - No file argument → exit code 2 and a usage line to stderr.
 
 ## Non-goals
-Explicitly single-purpose: no word/byte counts, no multiple files, no flags, no recursion. This is a deliberately complete, minimal tool.
+Explicitly single-purpose: no word/byte counts, no multiple files, no flags, no recursion, no stdin/pipe input (a path argument is always required). This is a deliberately complete, minimal tool.

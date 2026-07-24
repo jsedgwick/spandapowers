@@ -13,6 +13,10 @@ Run a single, non-blocking product-lens pass on the converged artifact. Surface 
 
 **Announce at start:** "Running product-advisor on the {stage} artifact."
 
+## Spec
+
+Authoritative behavior is defined in `docs/superpowers/specs/2026-07-24-product-advisor-design.md`. This skill file is the operational checklist; consult the spec for the why and the edge cases.
+
 ## Inputs (provided by the parent skill at invocation)
 
 - `stage` — `spec` | `plan` | `impl` | `standalone`
@@ -91,6 +95,6 @@ The skill writes the backlog and, except at standalone, never commits — a pare
 
 ## Guarantees
 
-- **Never blocks or breaks a run.** Crash/malformed output → one retry → skip-and-note. Missing backlog file → treated as empty. Bad/stale PB reference → drops only that one suggestion.
+- **Never blocks or breaks a run.** Crash/malformed output → one retry → skip-and-note. Missing backlog file → treated as empty. Bad/stale PB reference → drops only that one suggestion. At `standalone`, a failed self-commit (the one place this skill touches git) is likewise non-fatal: report it and continue — the backlog file is still written, so the user can commit it manually.
 - **Read-only against artifacts.** The advisor proposes; parents own every spec/plan edit and commit. This preserves the existing burndown → user-review contract.
 - **The agent never writes the backlog.** All writes are host-side: the skill appends; the parent applies post-gate status transitions.
