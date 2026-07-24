@@ -480,8 +480,8 @@ Remove the old direct `"Burndown review pass" -> "Use spandapowers:finishing-a-d
 Run: `grep -n "## Product Advisory Pass\|stage=impl\|diff_paths.*empty\|advisor_skip" skills/subagent-driven-development/SKILL.md`
 Expected: all present.
 
-Run: `grep -c "product-advisor" skills/subagent-driven-development/SKILL.md`
-Expected: ≥2.
+Run: `grep -c "product-advisor\|Product [Aa]dvis\|advisor_skip" skills/subagent-driven-development/SKILL.md`
+Expected: ≥2. (The literal hyphenated `product-advisor` token appears on only the skill-invocation line; this broader OR-pattern also catches the "Product Advisory Pass" heading and the `advisor_skip` detection, mirroring Task 3 Step 6.)
 
 - [ ] **Step 6: Commit**
 
@@ -787,13 +787,15 @@ git commit -m "test(product-advisor): add manual-verification procedures"
 - [ ] **Step 1: Read the top of the file to match the entry format**
 
 Run: `head -30 RELEASE-NOTES.md`
-Expected: see the most-recent entry's heading format (version + description). Match it.
+Expected: the file is `# Superpowers Release Notes`, then version entries as `## v<version> (<date>) — <label>` (top entry: `## v5.0.7+btc.1 (2026-05-04) — Fork divergence`), each containing prose and `###` feature subsections. The fork version scheme is currently `-btc.N` (plugin is at `5.0.8-btc.2`).
 
-- [ ] **Step 2: Add a new entry at the top (below any title/preamble)**
+- [ ] **Step 2: Add a new version entry at the very top (directly below the `# Superpowers Release Notes` H1, above the current top `## v...` entry)**
 
-Add an entry describing the feature, matching the existing format. Example content (adapt heading/version style to match what `head -30` showed):
+Create a **new `## v...` version heading** for this feature — do NOT nest it under the existing `v5.0.7+btc.1` entry (that would misattribute it to an old version). Use `## Unreleased — Product Advisor` as the heading (the separate version-bump step assigns the final `## v5.0.8-btc.3 (...)`-style number at release; using `Unreleased` avoids hardcoding a version the bump script owns). Place the `### product-advisor` subsection under it:
 
 ```markdown
+## Unreleased — Product Advisor
+
 ### product-advisor — product-lens advisory pass
 
 A new non-blocking advisory that runs at the spec, plan, and impl checkpoints
@@ -807,8 +809,9 @@ never implementation tweaks (those remain the burndown reviewers' domain).
 - Persistent, bidirectional `docs/superpowers/product-backlog.md`: ideas are
   remembered across runs, relevant open ideas are resurfaced, dismissed ideas
   are never re-pitched.
-- Suggestions ride the parents' existing spec/plan review gates (fold-in
-  offered); at impl they arrive as a print-only end-of-run digest.
+- Suggestions ride the parents' existing pauses (fold-in offered): the
+  spec-review gate at spec, the Execution Handoff at plan; at impl they arrive
+  as a print-only end-of-run digest.
 - New `/product-advisor` slash command for an on-demand **standalone** deep
   pass over the whole `docs/` tree + codebase, any time.
 - Independent `advisor_skip` intent, separate from `burndown_skip`.
