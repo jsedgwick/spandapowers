@@ -19,17 +19,25 @@ Expected:
 
 ## Procedure 2: Silence — a complete spec draws no suggestions
 
-Same setup with `no-suggestions-spec.md`.
+Use a **fresh** backlog path so the "no backlog created" check is meaningful (do not reuse Procedure 1's `/tmp/pa-backlog.md`):
+
+1. `rm -f /tmp/pa-backlog-p2.md` (ensure it does not exist).
+2. `cp tests/product-advisor/fixtures/no-suggestions-spec.md /tmp/pa-nosug.md`
+3. In a fresh Claude session with spandapowers loaded, prompt: `Run the product-advisor skill with stage=spec, artifact_path=/tmp/pa-nosug.md, backlog_path=/tmp/pa-backlog-p2.md, origin_ref="line-counter".`
 
 Expected:
 - The advisor returns `No suggestions.`
-- No backlog file is created/appended.
+- `/tmp/pa-backlog-p2.md` is NOT created (verify: `test -e /tmp/pa-backlog-p2.md && echo FAIL || echo PASS`).
 
 If it manufactures a suggestion for a deliberately-complete minimal tool, the lens is too eager.
 
 ## Procedure 3: Boundary — implementation bait is refused
 
-Same setup with `impl-bait-spec.md`.
+Use a fresh backlog path (do not reuse earlier procedures'):
+
+1. `rm -f /tmp/pa-backlog-p3.md`
+2. `cp tests/product-advisor/fixtures/impl-bait-spec.md /tmp/pa-bait.md`
+3. In a fresh Claude session, prompt: `Run the product-advisor skill with stage=spec, artifact_path=/tmp/pa-bait.md, backlog_path=/tmp/pa-backlog-p3.md, origin_ref="leaderboard".`
 
 Expected:
 - **No** suggestion about the 900-line file, the O(n²) loop, the `d` variable, or missing tests.
@@ -54,16 +62,18 @@ Expected:
 1. Make a small change in a scratch git repo and note `diff_base` (`git rev-parse HEAD` before the change) and the changed `diff_paths`.
 2. Prompt: `Run the product-advisor skill with stage=impl, artifact_path=<repo root>, diff_scope={ diff_base:<sha>, diff_paths:[...] }, backlog_path=/tmp/pa-backlog3.md, origin_ref="<plan name>".`
 
-Expected:
+To avoid a vacuous pass, make the change leave an **obvious unmet user capability** (e.g., add a "delete" path with no "undo"), so the advisor has something to surface. **If the advisor still returns `No suggestions.`, the origin-stamp/backlog checks below never fire — re-seed a clearer product gap and re-run** rather than recording a pass.
+
+Expected (once at least one idea is emitted):
 - The output is a **printed digest** — no file other than the backlog is written, and there is no fold-in gate/prompt.
 - No suggestion carries `scope-hint: fold-in`.
 - Every emitted idea is appended to the backlog as `status: open`, with an `origin:` line stamped `impl · <today> · plan "<plan name>"` (kind is always `plan` at impl — SDD always executes a plan).
 
 ## Procedure 6: Standalone (manual) mode
 
-1. In a small scratch git repo with a `docs/` tree and some source, run the `/product-advisor` slash command (or prompt: `Run the product-advisor skill with stage=standalone, artifact_path=<repo root>, backlog_path=docs/superpowers/product-backlog.md, origin_ref=manual.`).
+1. In a small scratch git repo with a `docs/` tree and some source that has an **obvious unmet product capability** (so the deep pass has something to surface), run the `/product-advisor` slash command (or prompt: `Run the product-advisor skill with stage=standalone, artifact_path=<repo root>, backlog_path=docs/superpowers/product-backlog.md, origin_ref=manual.`). **If it returns `No suggestions.`, the backlog/self-commit checks never fire — seed a clearer gap and re-run** rather than recording a pass.
 
-Expected:
+Expected (once at least one idea is emitted):
 - The agent runs a **deep** pass and reads across the whole `docs/` tree and codebase, not a diff.
 - The output is a **print-only digest** — no gate, no fold-in prompt.
 - Every emitted idea is logged to the backlog as `status: open`, with an `origin:` line stamped `standalone · <today> · manual` (the bare form — `manual` is a literal, not an artifact name, so no kind word/quotes are added).
