@@ -126,6 +126,9 @@ In Loop step 6 (Surface), state that the skill returns to the parent an
 **eligibility list** partitioned into *prompt* (new + `undecided`-resurfaced) and
 *mention* (`kept-open`/`promoted`/`promoted-now` resurfaced) buckets, and that the
 parent drives the decision question sets (§ "Decision question sets") at its gate.
+The Surface step's spec/plan row currently says "own-spec/backlog ideas are
+mentioned, not folded" (~line 81) — that wording is superseded: replace it with
+the eligibility-list + decision-prompt behavior above.
 
 - [ ] **Step 3: Verify**
 
@@ -148,7 +151,7 @@ git commit -m "feat(self-actuating-backlog): add decision-question-sets referenc
 
 - [ ] **Step 1: Extend the standalone surfacing to include the sweep**
 
-In the Surface step's standalone row, add a `### Standalone sweep (self-driven)` H3 subsection (nested under the Surface/standalone section) with the two-pass sweep the skill self-drives after the deep-pass digest:
+Add a `### Standalone sweep (self-driven)` H3 subsection with the two-pass sweep the skill self-drives after the deep-pass digest. Placement: the standalone row is item 6 of the "## Loop / sequence" **ordered list**, and an H3 cannot nest inside a list item without splitting the list before step 7 ("Return") — so place the H3 **after** the "## Loop / sequence" list (e.g., immediately before "## Parent commit ownership"), and add a one-line pointer to it in Loop step 6's standalone row (e.g., "standalone additionally self-drives the sweep — see § 'Standalone sweep (self-driven)'") rather than embedding the heading in the list:
 
 ```markdown
 ### Standalone sweep (self-driven)
@@ -208,6 +211,9 @@ The older `docs/superpowers/specs/2026-07-24-product-advisor-design.md` is inten
 
 Run: `grep -c "not folded, not auto-dismissed" skills/product-advisor/SKILL.md`
 Expected: `0` (the superseded gate-treatment phrasing is gone).
+
+Run: `grep -c "mentioned, not folded" skills/product-advisor/SKILL.md`
+Expected: `0` (the Surface-step spec/plan-row occurrence, ~line 81, was replaced in Task 2 Step 2).
 
 Run: `grep -c "no gate" skills/product-advisor/SKILL.md`
 Expected: `0`, or a stated residual you have read and confirmed does not claim standalone has no interaction (the sweep exists now).
@@ -271,14 +277,17 @@ does not suppress it. Full detail: spec § "Own-brainstorm → now" mechanics.
 
 - [ ] **Step 3: Drive the decision question sets at the User Review Gate**
 
-The ad-hoc fold-in presentation lives in **two** places — amend both:
+The ad-hoc fold-in/lifecycle treatment lives in **three** places — amend all three:
 
 1. **The "User Review Gate" prose section**: replace the current ad-hoc fold-in presentation with driving the decision question sets over the advisor's eligibility list (per product-advisor § "Decision question sets"), applying each choice's transition, performing fold-in edits, and committing the backlog. Keep it a pointer: "drive one decision question per eligible item per spec § 'The decision question sets'; apply transitions; then commit the backlog if dirty."
 2. **Checklist step 9** (the product-advisory step, ~line 48: "present the `fold-in` ones there as 'want to fold any of these into the spec before we plan?', and mention `own-spec`/`backlog` ones"): replace that presentation wording too — step 9 now **holds the eligibility list for the gate**; the gate (next step) drives the decision question sets. Keep the "do NOT add a second pause" sentence.
+3. **Checklist step 10's post-gate lifecycle-application paragraph** (~line 51): it still encodes the superseded three-outcome model ("accepted fold-ins `open → done` … dismissed `open → wontfix` … **everything else stays `open`**"). Rewrite it to apply the FULL decision-outcome set per the decision table (spec § "The decision question sets"): fold-in → `done` + apply the fold-in edit; keep-open → `kept-open · <date>`; own-brainstorm → `promoted`/`promoted-now · <date>`; dismiss → `wontfix` + reason; defer/undecided → leave `undecided`. Remove the "everything else stays `open`" wording. Preserve the `{k} folded in` reporting-contract line.
 
 - [ ] **Step 4: Add the promotion close-out + deferred-request write + resume offer**
 
 Add: when this brainstorm was launched carrying `Promoted-from: PB-NNNN`, write that line into the spec's context file; on this spec's convergence (written + committed), flip `PB-NNNN` `open → done` (`resolution: promoted → spec at <path>`). When a `deferred-request` was passed in, write it as a `deferred-request:` line in the context file and, at the same convergence hook, offer "Resume what you originally started: '<request>'?" — on yes re-invoke the captured skill+topic as the next top-level cycle, **passing the one-shot `resume-skip` marker** on the re-invocation so the resumed run skips its own launch check once (the captured skill may be `brainstorming`, `writing-plans`, or SDD — all three honor the marker; spec § "Resuming the deferred request"); on no, drop the line.
+
+**Context-file existence guard:** the context file is normally created by the burndown pass (checklist step 8), which is skipped when `burndown_skip` is set — so on a promoted launch with `burndown_skip` it may not exist. When the run carries `Promoted-from:` or a `deferred-request` and the context file does not exist, first create `<artifact_basename>.context.md` minimally to hold those lines, before convergence — otherwise the close-out flip and resume offer silently never fire.
 
 - [ ] **Step 4b (optional): Process Flow graph**
 
@@ -288,6 +297,9 @@ Either add a run-start launch-check node to brainstorming's "## Process Flow" do
 
 Run: `grep -n "Promoted-now launch check\|deferred-request\|Promoted-from\|resume-skip\|Resume what you originally" skills/brainstorming/SKILL.md`
 Expected: all present.
+
+Run: `grep -c "everything else stays" skills/brainstorming/SKILL.md skills/writing-plans/SKILL.md`
+Expected: `0` for brainstorming (Step 3 item 3 rewrote it; writing-plans' occurrence goes to 0 in Task 6).
 
 - [ ] **Step 6: Commit**
 
@@ -318,10 +330,15 @@ Add the same run-start `promoted-now` launch-check precondition as brainstorming
 
 In the "## Product Advisory Pass" / "## Execution Handoff" flow, replace the ad-hoc fold-in presentation with driving the decision question sets over the eligibility list (pointer to spec § "The decision question sets"), applying transitions before dispatching the execution skill, then committing the backlog if dirty.
 
+Also rewrite the **post-Handoff lifecycle-application paragraph** (~line 159): it still encodes the superseded three-outcome model ("accepted fold-ins `open → done` … dismissed `open → wontfix` … **everything else stays `open`**"). Apply the same rewrite as brainstorming (Task 5 Step 3 item 3): the FULL decision-outcome set per the decision table — fold-in → `done` + edit; keep-open → `kept-open · <date>`; own-brainstorm → `promoted`/`promoted-now · <date>`; dismiss → `wontfix` + reason; defer/undecided → leave `undecided`. Remove "everything else stays `open`"; preserve the `{k} folded in` reporting-contract line.
+
 - [ ] **Step 4: Verify**
 
 Run: `grep -n "Promoted-now launch check\|decision question\|resume-skip\|stage=plan" skills/writing-plans/SKILL.md`
 Expected: present (including the `resume-skip` marker handling).
+
+Run: `grep -c "everything else stays" skills/brainstorming/SKILL.md skills/writing-plans/SKILL.md`
+Expected: `0` for both files (the superseded three-outcome lifecycle wording is gone).
 
 - [ ] **Step 5: Commit**
 
