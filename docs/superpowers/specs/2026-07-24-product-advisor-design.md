@@ -57,7 +57,8 @@ pair, plus one persistent artifact.
 - **`product-advisor` agent** (`agents/product-advisor.md`, `model: inherit`) —
   a subagent with the product lens. Reads the converged artifact + the open
   backlog (+ a full codebase pass at impl). Returns structured product
-  suggestions. Never edits code or the artifact — purely generative.
+  suggestions. Never edits code, the artifact, or the backlog — purely
+  generative.
 - **`product-advisor` skill** (`skills/product-advisor/SKILL.md`) — the
   orchestrator. Dispatches the agent, reads/writes the backlog, de-dupes, and
   decides how output surfaces (fold-in offer vs. end-of-run digest). Non-blocking
@@ -72,7 +73,9 @@ pair, plus one persistent artifact.
                     │  docs/superpowers/product-backlog.md      │
                     │  (persistent, read + write)               │
                     └───────▲───────────────────────▲───────────┘
-                            │ read open+wontfix      │ append new
+                            │ read all entries       │ append new
+                            │ (agent digest:         │
+                            │  open+wontfix)         │
      ┌──────────────────────┴──────┐                 │
 spec │ brainstorming ──► product-advisor skill ──► agent (Fable, light)
      │                      └─ surfaces at EXISTING spec-review gate:
@@ -117,39 +120,79 @@ Markdown, one section per idea, machine-appendable and line-oriented for clean d
 Product-side ideas surfaced by the product-advisor across runs.
 Status: open | done | wontfix. Do not delete entries — set status instead.
 
+## PB-0006 — Merge the settings and profile screens
+- status: wontfix
+- summary: One place for users to manage account settings and profile
+- origin: plan · 2026-07-20 · plan "user-settings"
+- value: <full prose>
+- suggestion: <full prose>
+- resolution: Declined 2026-07-22 — kept separate for permission-boundary reasons.
+
 ## PB-0007 — Offline-first sync for the mobile client
 - status: open
+- summary: Let mobile users keep working offline and sync when reconnected
 - origin: impl · 2026-07-24 · spec "realtime-collab"
 - value: <full prose — who it's for, what problem it solves, why now, the
   evidence in the artifact/codebase that prompted it>
 - suggestion: <full prose — rough shape, sequencing, adjacent opportunities>
-- tags: sync, mobile, retention
-
-## PB-0006 — Merge the settings and profile screens
-- status: wontfix
-- origin: plan · 2026-07-20 · spec "user-settings"
-- value: <full prose>
-- suggestion: <full prose>
-- resolution: Declined 2026-07-22 — kept separate for permission-boundary reasons.
 ```
 
 **Rules:**
 
 - **Stable IDs** — `PB-NNNN`, monotonic, never reused. Enables cross-session
   resurfacing ("PB-0007 is still open and relevant here").
-- **Never delete** — status transitions only (`open → done` / `wontfix`).
-  `wontfix` entries keep a `resolution:` line so the advisor never re-pitches a
-  dismissed idea.
+- **Summary line** — every entry carries a one-line `summary:` the skill can
+  cheaply extract without reading full bodies. It feeds the `open_backlog`
+  digest and title-normalized de-dup. The summary originates with the agent —
+  its REQUIRED `summary` output field — and the skill copies it verbatim into
+  both the entry heading title and the `summary:` line, so the canonical de-dup
+  string is authored once, by the agent, never re-synthesized by the skill.
+- **Never delete** — status transitions only. The lifecycle, stated once here
+  and referenced everywhere else, has **three** outcomes: every idea is written
+  as `open`; an idea the user accepts as a fold-in transitions `open → done`
+  with a `resolution:` line recording that it was folded into the spec/plan;
+  an idea the user **explicitly dismisses** transitions `open → wontfix` with a
+  `resolution:` line recording the user's reason; an idea the user neither
+  folds in nor explicitly rejects simply **stays `open`** — no transition — and
+  remains in the resurfacing pool. `open → wontfix` requires an explicit
+  dismissal with a reason, never silence. At the gate, `own-spec`- and
+  `backlog`-scoped ideas are logged `open` and mentioned to the user — not
+  folded in, not auto-dismissed. These post-gate transitions are performed by
+  the **parent skill** (which owns the user-review gate) — never by the advisor
+  agent. The `resolution:` line on `wontfix` entries is for human/skill
+  traceability; re-pitch prevention comes from (a) `wontfix` entries appearing
+  in the agent's `open_backlog` digest with their status + summary, and (b)
+  skill-side de-dup dropping matches against `wontfix`/`done`.
 - **Full prose stored** — the backlog holds the complete `value` and `suggestion`
-  prose so a resurfaced idea arrives with its argument intact, no re-derivation.
-- **Origin line** — stage · date · originating spec/run, for traceability.
-- **De-dup on write** — before appending, the advisor scans existing `## PB-`
-  headings + status lines; a substantial match with an open entry is treated as
-  a re-observation (no duplicate created). Full bodies are read only for entries
+  prose. On resurface the skill re-injects this stored prose into the surfaced
+  output, so a resurfaced idea arrives with its argument intact — the agent
+  never re-derives it.
+- **Origin line** — stage · date · `origin_ref` (the spec name at spec stage,
+  the plan name at plan stage, the run's plan/spec name at impl), for
+  traceability.
+- **De-dup on write** — performed by the **skill** (host orchestration), never
+  the agent. New ideas are checked against `open`, `wontfix`, **and** `done`
+  entries via exact `PB-NNNN` collisions and title-normalized `summary`
+  matches — not fuzzy full-prose comparison. "Title-normalized" is defined
+  here: the match key is the entry's `summary:` line (not the heading title);
+  normalization = lowercase, trim, collapse internal whitespace, strip trailing
+  punctuation; equality after normalization is a match. The agent-side
+  `open_backlog` digest (which includes summaries) is the **primary**
+  duplicate-avoidance mechanism — the agent should emit `resurface PB-NNNN`
+  when it recognizes an idea — with this skill-side normalized matching as a
+  backstop. A match with an `open` entry is a
+  **re-observation**: treated exactly like `resurface PB-NNNN` (surfaced,
+  counted in `{m} resurfaced`) — the skill surfaces the **stored** prose from
+  the entry and discards the freshly derived `value`/`suggestion`; the entry
+  body is never modified, though an observation date may optionally be
+  appended to the existing entry — no duplicate entry is created. A match with a `wontfix` or
+  `done` entry is **dropped** (optionally surfaced as "previously dismissed:
+  PB-NNNN"), never appended as new. Full bodies are read only for entries
   actually being resurfaced or written, so read cost stays bounded as the file
   grows.
-- **Dates** — stamped from the real current date passed in by the skill
-  (subagents cannot call `Date.now()`).
+- **Dates** — stamped from the real current date passed in by the skill. The
+  skill obtains it deterministically — by running `date` via Bash, or from the
+  parent passing its known current date — never from model recall.
 
 ## The `product-advisor` agent
 
@@ -159,10 +202,12 @@ Opus at dispatch, exactly like `burndown-reviewer`).
 **Inputs (in the dispatch prompt):**
 
 - `stage` — `spec` | `plan` | `impl`
-- `artifact_path` — the converged spec/plan, or for impl the diff scope
-  `{ diff_base, diff_paths }`
-- `open_backlog` — digest of open + wontfix entries (headings + status +
-  one-line value) so the agent can resurface and avoid re-pitching
+- `artifact_path` — the converged spec/plan; at impl, **always the repo root**
+  (matching the burndown precedent in SDD)
+- `diff_scope` — impl only, a distinct input: `{ diff_base, diff_paths }`
+- `open_backlog` — digest of open + wontfix entries: per entry, `PB-NNNN` +
+  status + the `summary` line — so the agent can resurface and avoid
+  re-pitching
 - `depth` — `light` (spec/plan) or `deep` (impl; instructed to read project
   source, not just the diff)
 - `current_date` — stamped in by the skill
@@ -176,6 +221,10 @@ reviewers.
 ```
 ## Suggestion {n}
 - kind: new-idea | resurface PB-NNNN
+- summary: <REQUIRED — one line, a short title-line naming the idea. The skill
+  copies this VERBATIM into both the backlog entry's heading title and its
+  `summary:` line; it is the de-dup match key. The canonical string originates
+  here, once, from the agent — the skill never synthesizes or rewrites it.>
 - value: <a full paragraph — the user/product value: who it's for, what
   problem it solves, why it matters now, and the evidence in the artifact
   or codebase that prompted it. Make the case, don't just name it.>
@@ -186,55 +235,108 @@ reviewers.
 - confidence: high | med | low
 ```
 
-- `kind: resurface PB-NNNN` pulls a relevant open backlog item back up.
+- `kind: resurface PB-NNNN` pulls a relevant open backlog item back up. For a
+  resurface the agent replaces only the `value`/`suggestion` paragraphs with a
+  one-line relevance note — the skill re-injects the stored full prose from the
+  backlog; the agent never re-derives it. The agent **does** emit a fresh
+  `scope-hint` and `confidence`, judged for the current context (the backlog
+  stores neither), so a resurfaced idea is fold-in-eligible at the spec/plan
+  gates and sorts by confidence like any other suggestion.
 - `scope-hint` tells the skill how to surface: `fold-in` = small enough to add to
   the current spec/plan now; `own-spec` = deserves its own brainstorm cycle;
-  `backlog` = capture, not now.
+  `backlog` = capture, not now. At impl there is no fold-in path — the agent
+  must not emit `fold-in` at impl, and the skill logs every impl idea as `open`
+  regardless of hint value.
 - If nothing genuinely product-worthy surfaces, output exactly `No suggestions.`
   **Silence is a valid, encouraged outcome** — it prevents nagging with filler.
 
 ## The `product-advisor` skill orchestration
 
 **File:** `skills/product-advisor/SKILL.md`. Invoked by a parent with `stage`,
-`artifact_path` (or impl diff scope), and backlog path. Non-blocking: never edits
-the artifact, never gates convergence.
+`artifact_path` (the converged spec/plan; at impl always the repo root), the
+distinct `diff_scope: { diff_base, diff_paths }` at impl, the backlog path, and
+`origin_ref` — the spec/plan name or a run identifier, which the skill writes
+into each new entry's `origin:` line.
+Non-blocking: never edits the artifact, never gates convergence.
 
 **Sequence:**
 
 1. **Announce:** "Running product-advisor on the {stage} artifact."
-2. **Read the backlog** — parse `product-backlog.md` (headings + status lines)
-   into `open_backlog`. Missing file → treat as empty.
+2. **Read the backlog** — parse **all** entries of `product-backlog.md`
+   (headings + status lines, every status: `open`, `wontfix`, `done`) into an
+   internal index of `PB-NNNN` + status + `summary`, used for de-dup in step 4.
+   `open_backlog` — the **agent-facing subset** passed to the agent — is the
+   `open` + `wontfix` entries from that index (per entry: `PB-NNNN` + status +
+   summary). Missing file → treat as empty.
 3. **Dispatch the agent** — single Task call:
    - `stage=spec|plan` → `model=fable`, `depth=light`
    - `stage=impl` → `model=opus`, `depth=deep`
-   - Pass `stage`, `artifact_path`, `open_backlog`, `depth`, `current_date`.
-   - Crash → retry once; second crash → skip advisor for this stage with a
-     one-line notice. Never abort the parent run.
-4. **De-dup against backlog:**
-   - `resurface PB-NNNN` → validate ID is real and still `open`; if `wontfix`/
-     `done`, drop silently.
-   - `new-idea` → compare against open entries; substantial match → re-observation
-     (no duplicate); else genuinely new.
-5. **Persist** — append genuinely-new ideas with fresh `PB-NNNN`, `status: open`,
-   origin stamp, and full prose. The advisor writes the file but makes no commit
-   of its own — the parent's normal commit flow captures it, keeping history
-   attributable to the stage.
+   - This stage → model/depth mapping is the **single source of truth**;
+     parents never pass `model` or `depth`.
+   - Pass `stage`, `artifact_path`, `open_backlog`, `depth`, `current_date`
+     (and at impl `diff_scope`). `origin_ref` stays with the skill for the
+     step-5 `origin:` stamp — it is not part of the agent prompt.
+     `current_date` is obtained by the skill running `date` via Bash, or
+     passed in by the parent — never recalled.
+   - Agent crash OR malformed output → retry once; a second consecutive
+     failure → skip advisor for this stage with a one-line notice. Never abort
+     the parent run.
+4. **De-dup against backlog** (performed by the skill, not the agent, via exact
+   `PB-NNNN` collisions and title-normalized `summary` matches — no fuzzy
+   full-prose comparison):
+   - `resurface PB-NNNN` → validate ID is real and still `open`; a bad or
+     stale reference (unknown ID, or `wontfix`/`done`) drops **only that one
+     suggestion** — the rest proceed. This is authoritative: "skip advisor for
+     this stage" is reserved for crash/malformed-output cases only.
+   - `new-idea` → compare against `open`, `wontfix`, and `done` entries. Match
+     with an `open` entry → re-observation: treat as `resurface PB-NNNN`
+     (surfaced, counted in `{m} resurfaced`). The skill surfaces the entry's
+     **stored** prose and discards the fresh `value`/`suggestion` derivation;
+     the entry body is never modified (optionally append an observation date
+     to the entry — no duplicate created). Match with a `wontfix`/`done`
+     entry → dropped (optionally surfaced as "previously dismissed: PB-NNNN"),
+     never appended. Else genuinely new.
+5. **Persist** — append **all** genuinely-new ideas — including `fold-in`-scoped
+   ones — with fresh `PB-NNNN`, `status: open`, the agent's `summary` copied
+   through unmodified as both the entry heading title and the `summary:` line,
+   origin stamp (stage · `current_date` · `origin_ref`), and full prose. The skill writes the file
+   (the agent never touches it) but makes no commit of its own — the **parent**
+   commits the backlog append, keeping history attributable to the stage, and
+   every stage has a named committer: at spec, `brainstorming` stages and
+   commits the append after its gate resolves (together with any accepted
+   fold-in edits, or on its own if no fold-in was accepted); at plan,
+   `writing-plans` does the same; at impl, SDD commits the backlog append
+   **before** invoking `finishing-a-development-branch`, so the tree is clean
+   entering finishing. The impl digest is print-only — no digest file is ever
+   written, so the backlog append is the only advisor artifact to commit at
+   impl. Fold-in-scoped entries are transitioned by the parent after its gate
+   resolves (step 6).
 6. **Surface** (stage-dependent):
 
 | Stage | Surfacing |
 |---|---|
-| spec | Returned to `brainstorming`, presented at its existing spec-review gate: "the advisor surfaced N product ideas; `fold-in` ones I can add to the spec now; `own-spec`/`backlog` are logged." User chooses per-idea; accepted fold-ins are applied to the spec by the parent and re-committed. |
-| plan | Same pattern at `writing-plans`' plan-review gate. |
-| impl | **End-of-run digest** — no gate. Markdown summary with full value + suggestion prose, printed after impl. All logged `open`. User acts next cycle. |
+| spec | Returned to `brainstorming`, presented at its existing spec-review gate: "the advisor surfaced N product ideas; `fold-in` ones I can add to the spec now; all are logged `open` in the backlog." User chooses per-idea; accepted fold-ins are applied to the spec by the parent and re-committed. After the gate resolves, the **parent** updates the backlog per the lifecycle: accepted fold-ins `open → done` (resolution line noting they were folded into the spec); explicitly dismissed ideas `open → wontfix` (with the user's reason); everything else stays `open` — no transition. `own-spec`- and `backlog`-scoped ideas are mentioned at the gate and left `open` (not folded in, not auto-dismissed). |
+| plan | Same pattern at `writing-plans`' plan-review gate, including the parent's post-gate backlog transitions. |
+| impl | **End-of-run digest** — no gate. Markdown summary with full value + suggestion prose, printed after impl (print-only — never written to a file). All logged `open` regardless of scope-hint (no fold-in path at impl). User acts next cycle. |
+
+In both surfacings the skill orders suggestions by `confidence` (high → med →
+low) and displays the confidence as a tag on each idea — this is the field's
+consumer, in the gate presentation and the impl digest alike. Resurfaced ideas
+carry the fresh `scope-hint`/`confidence` the agent emitted this run, so they
+classify (fold-in vs. mention) and sort exactly like new ideas.
 
 7. **Return** a trajectory line: `product-advisor: {stage}, {n} new, {m}
-   resurfaced, {k} folded in` — echoed by the parent, auditable.
+   resurfaced` — echoed by the parent, auditable. The skill returns before the
+   parent's gate, so it cannot know the fold-in count; the **parent** reports
+   `{k} folded in` separately after its gate resolves.
 
 **Guarantees:**
 
-- **The advisor can never block or break a run.** Every failure mode (crash,
-  missing file, malformed output, bad PB reference) degrades to "skip advisor,
-  note it, continue."
+- **The advisor can never block or break a run.** Crash and malformed output
+  get one retry, then degrade to "skip advisor, note it, continue"; a missing
+  backlog file is treated as empty; a bad or stale PB reference drops only
+  that one suggestion
+  (step 4).
 - **Fold-in edits go through the parent, not the advisor.** The advisor proposes;
   `brainstorming`/`writing-plans` own the spec/plan edit and its commit. The
   advisor stays read-only against artifacts, preserving the existing burndown →
@@ -248,17 +350,26 @@ Strictly additive — no logic changes to existing flow. ~4–6 lines per parent
 
 - **`brainstorming/SKILL.md`** — new step 8b, after step 8 (burndown), before
   step 9 (user reviews spec): invoke `product-advisor` with `stage=spec`,
-  `artifact_path=<spec path>`, backlog path. Present `fold-in` suggestions at the
-  step-9 gate so spec review and product fold-ins resolve in one pass.
+  `artifact_path=<spec path>`, backlog path, `origin_ref=<spec name>`. Present
+  `fold-in` suggestions at the step-9 gate so spec review and product fold-ins
+  resolve in one pass. After the step-9 gate resolves, stage and commit the
+  backlog append (together with any accepted fold-in edits, or on its own if
+  no fold-in was accepted).
 - **`writing-plans/SKILL.md`** — after the "Burndown Review Pass" (≈ line 147),
   before the plan-review gate: invoke with `stage=plan`, `artifact_path=<plan
-  path>`. Surface `fold-in` at the plan-review gate.
+  path>`, backlog path, `origin_ref=<plan name>`. Surface `fold-in` at the
+  plan-review gate. After the gate resolves, stage and commit the backlog
+  append — even when no fold-in edit occurred.
 - **`subagent-driven-development/SKILL.md`** — after the "Burndown Review Pass"
   (≈ line 284), before `finishing-a-development-branch`: invoke with `stage=impl`,
-  `artifact_path=<repo root>`, diff scope `{ diff_base, diff_paths }`,
-  `depth=deep`, `model=opus`. Emit the end-of-run digest (no gate), then proceed
-  to finishing. **Skip if `diff_paths` is empty** (reuse burndown's guard —
-  nothing built, nothing to advise on).
+  `artifact_path=<repo root>` (always the repo root at impl, matching the
+  burndown precedent), the distinct `diff_scope={ diff_base, diff_paths }`,
+  backlog path, `origin_ref=<the run's plan/spec name>`. Depth and model come
+  from the skill's stage mapping (step 3), never from the parent. Emit the
+  end-of-run digest (print-only — no gate, no file written), then **commit the
+  backlog append before invoking `finishing-a-development-branch`** so the tree
+  is clean entering finishing. **Skip if `diff_paths` is empty** (reuse burndown's
+  guard — nothing built, nothing to advise on).
 - **`executing-plans/SKILL.md`** — has no burndown pass of its own (it delegates
   impl to SDD), so **no separate insertion**; the impl advisory happens inside the
   SDD run it delegates to. Add a one-line note pointing at SDD so it isn't
@@ -266,19 +377,26 @@ Strictly additive — no logic changes to existing flow. ~4–6 lines per parent
 
 ## Edge cases & failure handling
 
-- **Skip intent** — reuse the exact `burndown_skip` detection wording in all three
-  parents, but as an **independent `advisor_skip` flag** (a user may want burndown
-  but not product ideas, or vice-versa). Default: run. Intent like "skip the
-  product advisor" / "no product ideas this run" sets `advisor_skip = true`.
+- **Skip intent** — use the same detection pattern/mechanism as `burndown_skip`
+  in all three parents, but as an **independent `advisor_skip` flag** (a user
+  may want burndown but not product ideas, or vice-versa). Default: run. The
+  pattern matches advisor-specific trigger phrases — "skip the product
+  advisor", "no product ideas this run" — which set `advisor_skip = true`.
   Ambiguous → run (conservative).
 - **First run** — no backlog file → `open_backlog` empty; file is created on first
   write. Nothing to write → no empty scaffolding created.
-- **Agent crash / malformed output / bad `PB-NNNN` reference** — degrade to "skip
-  advisor for this stage, one-line notice, continue." Never aborts the parent.
+- **Agent crash / malformed output** — retry once; a second consecutive failure
+  degrades to "skip advisor for this stage, one-line notice, continue." Never
+  aborts the parent. A bad or stale `PB-NNNN`
+  reference is **not** a skip case: it drops only that one suggestion (step 4);
+  the rest proceed.
 - **Advisor silent** (`No suggestions.`) — parent notes "product-advisor: no
   suggestions" and moves on. No gate, no fold-in prompt.
-- **Backlog write** — advisor is the only writer; reads-then-appends within a
-  single invocation, so no concurrent-write concern in single-session use.
+- **Backlog write** — the agent returns suggestions only and never writes the
+  backlog. All writes are host-side: the skill (host orchestration) is the sole
+  appender (reads-then-appends within a single invocation), and the parent
+  applies the post-gate status transitions — so no concurrent-write concern in
+  single-session use.
 - **Concurrent with burndown** — advisor always runs after burndown fully
   terminates, on the converged artifact; they never interleave.
 - **Overlap-with-reviewers drift** — guarded by the hard product-not-implementation
@@ -296,7 +414,10 @@ Following the fork's convention (`tests/burndown-reviews/`):
   file, an O(n²) loop) to confirm the advisor does **not** emit implementation
   suggestions.
 - **Backlog lifecycle** — resurface an `open` entry; confirm a `wontfix` entry is
-  never re-pitched; confirm de-dup skips a substantial match.
+  never re-pitched; confirm de-dup drops a title-normalized `summary` match.
+- **Impl fold-in prohibition** — run an impl-stage fixture and assert (1) the
+  agent emits no `scope-hint: fold-in` at impl and no fold-in surfacing occurs,
+  and (2) every emitted idea is logged to the backlog as `open`.
 - **Manual verification doc** — mirror `tests/burndown-reviews/MANUAL-VERIFICATION.md`.
 
 ## Non-goals
