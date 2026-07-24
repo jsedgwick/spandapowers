@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use spandapowers:subagent-driven-development (recommended) or spandapowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Add a product-lens advisor that runs at the spec, plan, and impl checkpoints of the Superpowers workflow — surfacing product/functional ideas (never implementation tweaks), remembering them in a persistent backlog, and delivering them at each parent's existing review gate (spec/plan) or as an end-of-run digest (impl).
+**Goal:** Add a product-lens advisor that runs at the spec, plan, and impl checkpoints of the Superpowers workflow — surfacing product/functional ideas (never implementation tweaks), remembering them in a persistent backlog, and delivering them at each parent's existing review gate (spec/plan) or as an end-of-run digest (impl). It can also be **triggered directly by the user** (`standalone` stage) for an on-demand deep pass over the whole `docs/` tree + codebase.
 
-**Architecture:** A new shared skill `product-advisor` drives a single non-blocking advisory pass; one new agent definition `product-advisor` is dispatched with a model/depth override per stage (Fable+light at spec/plan, Opus+deep at impl); a persistent `docs/superpowers/product-backlog.md` (created on first write) is the bidirectional memory; the parent skills (`brainstorming`, `writing-plans`, `subagent-driven-development`, `executing-plans`) gain a small invocation step after their existing Burndown Review Pass. Orchestration is prose-driven (executed by the main Claude orchestrator) — no callable functions are introduced.
+**Architecture:** A new shared skill `product-advisor` drives a single non-blocking advisory pass; one new agent definition `product-advisor` is dispatched with a model/depth override per stage (Fable+light at spec/plan, Opus+deep at impl and standalone); a persistent `docs/superpowers/product-backlog.md` (created on first write) is the bidirectional memory; the parent skills (`brainstorming`, `writing-plans`, `subagent-driven-development`, `executing-plans`) gain a small invocation step after their existing Burndown Review Pass; a `/product-advisor` slash command (`commands/product-advisor.md`) is the user-facing manual entry point for the `standalone` stage. Orchestration is prose-driven (executed by the main Claude orchestrator) — no callable functions are introduced.
 
 **Tech Stack:** Markdown skills + agents (no code), bash-driven verification checks, fixture + manual-verification test convention matching `tests/burndown-reviews/`.
 
@@ -12,7 +12,7 @@
 
 **Branch:** the work branch `feat/product-advisor` (already created; the spec landed there). All tasks commit to it.
 
-**Test convention adaptation:** `product-advisor` is invoked by parent skills, not by a naive user prompt, so it is deliberately **not** added to the `tests/skill-triggering/` harness (that harness checks whether a natural user message auto-triggers a skill — which does not apply here and would be a flaky test). Coverage is instead: fixture files + a gated `MANUAL-VERIFICATION.md` procedure that exercises signal, silence, the product/implementation boundary, backlog lifecycle, and the impl fold-in prohibition — matching the `tests/burndown-reviews/` pattern.
+**Test convention adaptation:** `product-advisor` is invoked by parent skills, not by a naive user prompt, so it is deliberately **not** added to the `tests/skill-triggering/` harness (that harness checks whether a natural user message auto-triggers a skill — which does not apply here and would be a flaky test). Coverage is instead: fixture files + a gated `MANUAL-VERIFICATION.md` procedure that exercises signal, silence, the product/implementation boundary, backlog lifecycle, the impl fold-in prohibition, and the standalone mode — matching the `tests/burndown-reviews/` pattern. The `/product-advisor` slash command is a thin wrapper verified by the standalone procedure.
 
 **Fence note:** several file bodies below contain nested triple-backtick code blocks. Each such file's content is shown inside a **4-backtick** outer fence (` ```` `) so the inner triple-backtick fences don't terminate it early. When writing those files, emit only the inner content (starting at the `---` frontmatter), not the 4-backtick wrapper.
 
@@ -23,6 +23,7 @@
 **Create:**
 - `agents/product-advisor.md` — the product-lens advisor agent; orchestrator picks model/depth at dispatch
 - `skills/product-advisor/SKILL.md` — orchestration sequence, prose-driven
+- `commands/product-advisor.md` — a `/product-advisor` slash command; the user-facing manual entry point that invokes the skill with `stage=standalone`
 - `tests/product-advisor/fixtures/should-provoke-spec.md` — a complete-but-product-thin spec that should provoke exactly one clear product idea
 - `tests/product-advisor/fixtures/no-suggestions-spec.md` — a spec with no genuine product gap, should draw `No suggestions.`
 - `tests/product-advisor/fixtures/impl-bait-spec.md` — boundary fixture salted with implementation-tweak bait (a long file, an O(n²) loop) that must NOT produce product suggestions
@@ -30,7 +31,7 @@
 - `tests/product-advisor/MANUAL-VERIFICATION.md` — gated fixture-based verification procedure
 
 **Modify:**
-- `skills/brainstorming/SKILL.md` — add `advisor_skip` detection; insert step 8b "Product Advisory Pass" between step 8 (burndown) and step 9 (user reviews spec); update the Process Flow dot diagram; add the post-gate backlog commit
+- `skills/brainstorming/SKILL.md` — add `advisor_skip` detection; insert a new step 9 "Product Advisory Pass" between step 8 (burndown) and the user-review step (old 9 → 10, old 10 → 11); update the Process Flow dot diagram; add the post-gate backlog commit
 - `skills/writing-plans/SKILL.md` — add `advisor_skip` detection; insert "Product Advisory Pass" after "Burndown Review Pass" and before "Execution Handoff"; add the post-gate backlog commit
 - `skills/subagent-driven-development/SKILL.md` — add `advisor_skip` detection; insert "Product Advisory Pass" after "Burndown Review Pass" and before the hand-off to `finishing-a-development-branch`; commit the backlog append before finishing; skip if `diff_paths` empty
 - `skills/executing-plans/SKILL.md` — add a one-line note that the impl advisory runs inside the SDD run it delegates to (no separate insertion)
@@ -92,9 +93,9 @@ If a candidate idea resembles any of these, drop it. It does not matter how good
 
 ## Inputs (in the dispatch prompt)
 
-- `stage` — one of `spec` | `plan` | `impl`
-- `artifact_path` — the converged spec/plan to reason about; at `impl` this is **always the repo root**
-- `diff_scope` — impl only: `{ diff_base, diff_paths }` — the changes made this run
+- `stage` — one of `spec` | `plan` | `impl` | `standalone`
+- `artifact_path` — the converged spec/plan to reason about; at `impl` and `standalone` this is **always the repo root**
+- `diff_scope` — impl only: `{ diff_base, diff_paths }` — the changes made this run. `standalone` has no diff — you review the whole tree, not a change set.
 - `open_backlog` — a digest of existing `open` + `wontfix` backlog entries; per entry: `PB-NNNN` + status + its one-line `summary`. Use it to recognize ideas already captured and to avoid re-pitching dismissed ones
 - `depth` — `light` or `deep`
 - `current_date` — the real current date (do not recall a date yourself)
@@ -102,7 +103,7 @@ If a candidate idea resembles any of these, drop it. It does not matter how good
 ## Depth
 
 - **light** (spec/plan): reason from the artifact and `open_backlog`. Do not go spelunking through the whole codebase.
-- **deep** (impl): additionally read the project source broadly — this is the one pass where a big-picture, cross-cutting product insight from "looking over all the code" is worth surfacing.
+- **deep** (impl and standalone): additionally read the project source broadly — this is the pass where a big-picture, cross-cutting product insight from "looking over all the code" is worth surfacing. At **standalone** (user-triggered, no diff), also read the `docs/` tree broadly (specs, plans, product-backlog, READMEs) — you are reviewing everything the project is and has, not a change set, and looking for the best product ideas across the whole thing.
 
 ## Output shape
 
@@ -131,7 +132,7 @@ When `open_backlog` already contains an idea that is relevant to this artifact, 
 - `own-spec` — deserves its own brainstorm cycle
 - `backlog` — worth capturing, not now
 
-At `impl` there is no fold-in path — **do not emit `scope-hint: fold-in` at impl**; use `own-spec` or `backlog`.
+At `impl` and `standalone` there is no fold-in path — **do not emit `scope-hint: fold-in` at impl or standalone**; use `own-spec` or `backlog`.
 
 ## Silence is valid
 
@@ -148,10 +149,10 @@ Run: `head -5 agents/product-advisor.md`
 Expected: starts with `---`, has `name: product-advisor`, a `description:` line, `model: inherit`, then a closing `---`.
 
 Run: `grep -c "No suggestions." agents/product-advisor.md`
-Expected: `2` (the silence instruction appears in the description reasoning and the "Silence is valid" section — at minimum ≥1; confirm the "Silence is valid" section renders the exact literal).
+Expected: `2` (the literal appears in "The hard rule" and the "Silence is valid" sections — at minimum ≥1; confirm the "Silence is valid" section renders the exact literal).
 
-Run: `grep -n "do not emit \`scope-hint: fold-in\` at impl\|do not emit .scope-hint: fold-in. at impl" agents/product-advisor.md || grep -n "not emit" agents/product-advisor.md`
-Expected: at least one match (the impl fold-in prohibition is present).
+Run: `grep -n 'not emit .scope-hint: fold-in. at impl' agents/product-advisor.md`
+Expected: at least one match (the impl fold-in prohibition is present). (Pattern is single-quoted with `.` wildcards on purpose — never put backticks inside a double-quoted grep pattern; the shell would treat them as command substitution.)
 
 - [ ] **Step 3: Commit**
 
@@ -191,11 +192,13 @@ Run a single, non-blocking product-lens pass on the converged artifact. Surface 
 
 ## Inputs (provided by the parent skill at invocation)
 
-- `stage` — `spec` | `plan` | `impl`
-- `artifact_path` — the converged spec/plan; at `impl` **always the repo root**
-- `diff_scope` — impl only: `{ diff_base, diff_paths }`
+- `stage` — `spec` | `plan` | `impl` | `standalone`
+- `artifact_path` — the converged spec/plan; at `impl` and `standalone` **always the repo root**
+- `diff_scope` — impl only: `{ diff_base, diff_paths }`. Standalone has none.
 - `backlog_path` — path to `docs/superpowers/product-backlog.md`
-- `origin_ref` — the spec name (spec stage), the plan name (plan stage), or the run's plan/spec name (impl). Stays with the skill; used only for the `origin:` stamp — **not** part of the agent prompt.
+- `origin_ref` — the **bare** spec name (spec stage), plan name (plan stage), or the run's plan/spec name (impl) — no kind word, no quotes; the skill adds those when composing the `origin:` stamp (step 5). At `standalone` it defaults to `manual`. Stays with the skill; used only for the `origin:` stamp — **not** part of the agent prompt.
+
+`standalone` is the **user-triggered** mode: the skill may be invoked directly (via the `/product-advisor` slash command or a plain skill request) with no parent. At `standalone`, `artifact_path` is the repo root, there is no `diff_scope`, the agent does a deep pass over the whole `docs/` tree + codebase, and — since no parent owns the invocation — the skill commits its own backlog append (see Parent commit ownership). `advisor_skip` does not apply (the user explicitly asked for it).
 
 ## The backlog file
 
@@ -232,9 +235,9 @@ These post-gate transitions are performed by the **parent skill** (which owns th
 
 3. **Dispatch the agent** — single Task call with the `product-advisor` agent:
    - `stage=spec` or `plan` → `model="fable"`, `depth="light"`
-   - `stage=impl` → `model="opus"`, `depth="deep"`
+   - `stage=impl` or `stage=standalone` → `model="opus"`, `depth="deep"`
    - This stage → model/depth mapping is the **single source of truth**; parents never pass `model`/`depth`.
-   - Pass in the prompt: `stage`, `artifact_path`, `open_backlog`, `depth`, `current_date` (and at impl `diff_scope`). Obtain `current_date` deterministically by running `date +%Y-%m-%d` via Bash (or use a date the parent passed) — never recall it. `origin_ref` stays with the skill (step 5), not the agent.
+   - Pass in the prompt: `stage`, `artifact_path`, `open_backlog`, `depth`, `current_date` (and at impl `diff_scope`; standalone passes none). Obtain `current_date` deterministically by running `date +%Y-%m-%d` via Bash (or use a date the parent passed) — never recall it. `origin_ref` stays with the skill (step 5), not the agent.
    - **Failure:** agent crash OR malformed output → retry once; a second consecutive failure → skip advisor for this stage with a one-line notice, and return. Never abort the parent.
    - If the agent returns exactly `No suggestions.` → note "product-advisor: no suggestions" and return (no gate, no write).
 
@@ -245,11 +248,12 @@ These post-gate transitions are performed by the **parent skill** (which owns th
      - match with a `wontfix`/`done` entry → **dropped** (optionally surfaced as "previously dismissed: PB-NNNN"); never appended.
      - otherwise → genuinely new.
 
-5. **Persist.** Append **all** genuinely-new ideas (including `fold-in`-scoped ones) to `backlog_path`, each with: a fresh `PB-NNNN`; `status: open`; the agent's `summary` copied **verbatim** as both the entry heading title and the `summary:` line; an `origin:` stamp of `{stage} · {current_date} · {origin_ref}`; and the full `value`/`suggestion` prose. The skill writes the file; the agent never touches it. This skill makes **no commit** — the parent commits the append (see Parent commit ownership).
+5. **Persist.** Append **all** genuinely-new ideas (including `fold-in`-scoped ones) to `backlog_path`, each with: a fresh `PB-NNNN`; `status: open`; the agent's `summary` copied **verbatim** as both the entry heading title and the `summary:` line; an `origin:` stamp of `{stage} · {current_date} · {kind} "{origin_ref}"` — where `{kind}` names the origin artifact type (`spec` or `plan`) and the skill composes the kind word and quotes around the bare `origin_ref` (e.g., `spec · 2026-07-24 · spec "some-feature"`). **Exception — `standalone`:** `origin_ref` is the literal `manual` (not an artifact name), so the stamp is the bare `standalone · {current_date} · manual` with no kind word or quotes. Also append the full `value`/`suggestion` prose. The skill writes the file; the agent never touches it. This skill makes **no commit** — the parent commits the append (see Parent commit ownership).
 
 6. **Surface** (stage-dependent). Order suggestions by `confidence` (high → med → low); show the confidence as a tag on each. Resurfaced ideas carry the fresh `scope-hint`/`confidence` the agent emitted, so they classify and sort like new ones.
    - **spec / plan** — return the suggestions to the parent for presentation at its existing review gate: "the advisor surfaced N product ideas; the `fold-in` ones I can add to the {spec|plan} now; all are logged `open` in the backlog." `own-spec`/`backlog` ideas are mentioned, not folded.
    - **impl** — return an **end-of-run digest**: a markdown summary with each idea's full `value`/`suggestion` prose. **Print-only — never written to a file.** No gate. Every impl idea is logged `open` regardless of `scope-hint`.
+   - **standalone** — same as impl: a **print-only** on-demand digest, no gate, every idea logged `open`. The difference is the trigger (user-invoked) and the scope (whole `docs/` + codebase, not a diff).
 
 7. **Return** a trajectory line: `product-advisor: {stage}, {n} new, {m} resurfaced`. The skill returns before the parent's gate, so it cannot know the fold-in count — the **parent** reports `{k} folded in` after its gate resolves.
 
@@ -260,6 +264,7 @@ The skill writes the backlog but never commits. Every stage has a named committe
 - **spec** — `brainstorming` stages and commits the backlog append after its step-9 gate resolves (together with any accepted fold-in edits, or on its own if none accepted).
 - **plan** — `writing-plans` does the same after its plan-review gate.
 - **impl** — SDD commits the backlog append **before** invoking `finishing-a-development-branch`, so the tree is clean entering finishing. (The impl digest is print-only, so the append is the only advisor artifact to commit.)
+- **standalone** — no parent exists, so **the skill commits the backlog append itself** after writing it (`git add docs/superpowers/product-backlog.md && git commit -m "docs(product-backlog): capture standalone product ideas"`), only if the file changed.
 
 ## Guarantees
 
@@ -273,8 +278,8 @@ The skill writes the backlog but never commits. Every stage has a named committe
 Run: `head -3 skills/product-advisor/SKILL.md`
 Expected: starts with `---`, then `name: product-advisor`, then a `description:` line.
 
-Run: `grep -cE "^## " skills/product-advisor/SKILL.md`
-Expected: `6` (Overview, Inputs, The backlog file, Loop / sequence, Parent commit ownership, Guarantees).
+Run: `grep -cE "^## (Overview|Inputs|The backlog file|Loop / sequence|Parent commit ownership|Guarantees)" skills/product-advisor/SKILL.md`
+Expected: `6` (the six real H2 sections. Do not count all `^## ` lines — grep is fence-blind and would also count the `## PB-0001` line inside the fenced backlog template, yielding 7 for a correct file.)
 
 Run: `grep -n 'model="fable"\|model="opus"' skills/product-advisor/SKILL.md`
 Expected: both present (the stage→model mapping in step 3).
@@ -311,9 +316,9 @@ Immediately after the existing "Burndown skip detection (precondition)." paragra
 **Product-advisor skip detection (precondition).** Independently of `burndown_skip`, check whether the user has expressed an intent to skip the product advisor for this run (e.g., "skip the product advisor", "no product ideas this run"). Use the same detection discipline as `burndown_skip` (conservative default: ambiguous intent = do not skip). If a clear skip intent is detected, set `advisor_skip = true`; otherwise leave it unset. A user may skip one review and keep the other — the two flags are independent.
 ```
 
-- [ ] **Step 3: Insert step 8b "Product advisory pass" between step 8 (burndown) and step 9 (user reviews spec)**
+- [ ] **Step 3: Insert step 9 "Product advisory pass" between step 8 (burndown) and the user-review step**
 
-Add the following as a new numbered item after the current burndown step (step 8) and before "User reviews written spec". Renumber nothing yet — insert it as `8b` to keep the diff readable if the surrounding list uses `8b`-style sub-steps; if the list is strictly integer-numbered, insert it as the new step 9 and renumber the rest downward in Step 4.
+The checklist is strictly integer-numbered (burndown = 8, "User reviews written spec" = 9, "Transition to implementation" = 10). Insert the following as the new step 9, after step 8 (burndown) and before "User reviews written spec"; the following items are renumbered in Step 4.
 
 ```markdown
 9. **Product advisory pass (NEW)** — if `advisor_skip` is true (re-check intent here; last-write wins), skip this step. Otherwise invoke the `product-advisor` skill with `stage=spec`, `artifact_path=<spec path>`, `backlog_path=docs/superpowers/product-backlog.md`, `origin_ref=<spec name>`. It returns product suggestions (or "no suggestions"). Hold them for the user-review gate (next step): present the `fold-in` ones there as "want to fold any of these into the spec before we plan?", and mention `own-spec`/`backlog` ones. Do NOT add a second pause — the suggestions ride the existing spec-review gate.
@@ -321,10 +326,10 @@ Add the following as a new numbered item after the current burndown step (step 8
 
 - [ ] **Step 4: Renumber the subsequent checklist items and update the user-review + transition steps**
 
-Renumber "User reviews written spec" and "Transition to implementation" (and any items after the insertion) to follow the new step. In the "User reviews written spec" step, append the post-gate backlog handling:
+Renumber the items after the insertion: old step 9 "User reviews written spec" → 10, old step 10 "Transition to implementation" → 11 (and shift any later items likewise). In the "User reviews written spec" step, append the post-gate backlog handling:
 
 ```markdown
-   After the gate resolves, apply the product-backlog lifecycle for any advisor suggestions: accepted fold-ins `open → done` (resolution: folded into the spec) and apply the edit to the spec; explicitly dismissed ideas `open → wontfix` (resolution: the user's reason); everything else stays `open`. Then stage and commit `docs/superpowers/product-backlog.md` (together with any accepted fold-in spec edits, or on its own if no fold-in was accepted).
+   After the gate resolves, apply the product-backlog lifecycle for any advisor suggestions: accepted fold-ins `open → done` (resolution: folded into the spec) and apply the edit to the spec; explicitly dismissed ideas `open → wontfix` (resolution: the user's reason); everything else stays `open`. Then, only if the advisor actually ran and wrote to `docs/superpowers/product-backlog.md` (the file exists and is dirty), stage and commit it — together with any accepted fold-in spec edits, or on its own: an append with no accepted fold-ins is still committed. On a `No suggestions.` run or when `advisor_skip` was set, nothing was written — skip the commit (there is nothing to stage, and a bare `git add`+`git commit` would error or make an empty commit).
 ```
 
 - [ ] **Step 5: Update the Process Flow dot diagram**
@@ -390,7 +395,7 @@ If `advisor_skip` is true (re-check intent here; last-write wins): skip this sec
 
 Otherwise: invoke the `product-advisor` skill with `stage=plan`, `artifact_path=<plan file path>`, `backlog_path=docs/superpowers/product-backlog.md`, `origin_ref=<plan name>`. Present any `fold-in` suggestions at the plan-review gate ("want to fold any of these into the plan before we execute?"); mention `own-spec`/`backlog` ones. Do not add a second pause.
 
-After the plan-review gate resolves, apply the product-backlog lifecycle: accepted fold-ins `open → done` (resolution: folded into the plan) and apply the edit to the plan; explicitly dismissed ideas `open → wontfix` (resolution: the user's reason); everything else stays `open`. Then stage and commit `docs/superpowers/product-backlog.md` (with any accepted fold-in plan edits, or on its own if none accepted) — even when no fold-in edit occurred.
+After the plan-review gate resolves, apply the product-backlog lifecycle: accepted fold-ins `open → done` (resolution: folded into the plan) and apply the edit to the plan; explicitly dismissed ideas `open → wontfix` (resolution: the user's reason); everything else stays `open`. Then, only if the advisor actually ran and wrote to `docs/superpowers/product-backlog.md` (the file exists and is dirty), stage and commit it — with any accepted fold-in plan edits, or on its own: an append with no accepted fold-ins is still committed. On a `No suggestions.` run or when `advisor_skip` was set, nothing was written — skip the commit.
 ```
 
 - [ ] **Step 4: Verify the file is well-formed**
@@ -422,7 +427,7 @@ Expected: see the skip-detection precondition, the `## Burndown Review Pass` H2,
 
 - [ ] **Step 2: Add the `advisor_skip` detection precondition**
 
-Immediately after the existing "Burndown skip detection (precondition)." paragraph, add:
+Structural note: in this file, "Burndown skip detection (precondition)" is not a standalone paragraph — it is item `1.` of the numbered Pre-flight list (item `2.` captures `diff_base`). Do not insert the advisor detection as plain prose after it; that would split the ordered list. Insert it as a new numbered list item immediately after item 1 (renumbering the subsequent items), or as a labeled sub-point of item 1, so the list stays well-formed. The content to add:
 
 ```markdown
 **Product-advisor skip detection (precondition).** Independently of `burndown_skip`, check whether the user intends to skip the product advisor this run (e.g., "skip the product advisor", "no product ideas this run"). Same detection discipline as `burndown_skip` (conservative default: ambiguous = do not skip). Set `advisor_skip = true` on a clear skip intent; the two flags are independent.
@@ -430,18 +435,20 @@ Immediately after the existing "Burndown skip detection (precondition)." paragra
 
 - [ ] **Step 3: Insert the "Product Advisory Pass" section after "Burndown Review Pass" and before the finishing hand-off**
 
-Add a new H2 immediately after the `## Burndown Review Pass` section (and before the step that invokes `finishing-a-development-branch`):
+Add a new H2 immediately after the `## Burndown Review Pass` section (and before the step that invokes `finishing-a-development-branch`). The insertion is shown in a 4-backtick fence (per the Fence note) because it contains a nested ```bash block; emit only the inner content:
 
-```markdown
+````markdown
 ## Product Advisory Pass
 
 After the Burndown Review Pass and before invoking `finishing-a-development-branch`:
 
 If `advisor_skip` is true (re-check intent here; last-write wins): skip this section.
 
-**If `diff_paths` is empty** (no files changed this run): skip the product advisor entirely — nothing was built, nothing to advise on. (Reuse the burndown empty-diff guard.)
+**Derive `diff_paths` here:** run `git diff --name-only $diff_base HEAD` and turn the output into a list. Do not assume the Burndown Review Pass already computed it — that pass is skipped when `burndown_skip` is true, and the two skip flags are independent. (`diff_base` is captured unconditionally in Pre-flight, so it is always available.)
 
-Otherwise invoke the `product-advisor` skill with `stage=impl`, `artifact_path=<repo root>` (always the repo root at impl), `diff_scope={ diff_base, diff_paths }`, `backlog_path=docs/superpowers/product-backlog.md`, `origin_ref=<the run's plan/spec name>`. Depth and model come from the skill's stage mapping — never pass them. The skill emits an **end-of-run digest** (print-only — no gate, no file written) and appends any new ideas to the backlog as `open`.
+**If the freshly-derived `diff_paths` is empty** (no files changed this run): skip the product advisor entirely — nothing was built, nothing to advise on.
+
+Otherwise invoke the `product-advisor` skill with `stage=impl`, `artifact_path=<repo root>` (always the repo root at impl), `diff_scope={ diff_base, diff_paths }` (as derived above), `backlog_path=docs/superpowers/product-backlog.md`, `origin_ref=<the run's plan/spec name>`. Depth and model come from the skill's stage mapping — never pass them. The skill emits an **end-of-run digest** (print-only — no gate, no file written) and appends any new ideas to the backlog as `open`.
 
 **Commit the backlog append before invoking `finishing-a-development-branch`** so the tree is clean entering finishing:
 
@@ -451,7 +458,7 @@ git commit -m "docs(product-backlog): capture impl-stage product ideas"
 ```
 
 (Only commit if the file changed — a `No suggestions.` run writes nothing.)
-```
+````
 
 - [ ] **Step 4: Update the dot diagram (if present)**
 
@@ -514,9 +521,51 @@ git commit -m "docs(product-advisor): note impl advisory runs via SDD in executi
 
 ---
 
+### Task 7: Create the /product-advisor slash command (standalone entry point)
+
+**Files:**
+- Create: `commands/product-advisor.md`
+
+- [ ] **Step 1: Write the command file**
+
+Write the following to `commands/product-advisor.md` (this is an *active* command that triggers the skill — unlike the deprecated `commands/execute-plan.md`; match only its frontmatter shape):
+
+```markdown
+---
+description: "Run the product advisor: an on-demand deep pass over the whole docs/ tree and codebase that surfaces product/functional ideas (never implementation tweaks) and logs them to the product backlog."
+---
+
+Invoke the `spandapowers:product-advisor` skill with `stage=standalone`, `artifact_path=<repo root>`, `backlog_path=docs/superpowers/product-backlog.md`, and `origin_ref=manual`.
+
+This is a user-triggered **standalone** run:
+- Do a **deep pass** over the whole `docs/` tree and codebase (not a diff).
+- Surface product/functional ideas as a **print-only digest** — no gate, no file other than the backlog.
+- Log every idea to `docs/superpowers/product-backlog.md` as `status: open` (created if it does not exist).
+- **Commit the backlog append yourself** (no parent skill owns this run), only if the file changed.
+
+Never emit implementation tweaks — those belong to the burndown reviewers. If nothing product-worthy surfaces, say so plainly.
+```
+
+- [ ] **Step 2: Verify the file is well-formed**
+
+Run: `head -3 commands/product-advisor.md`
+Expected: starts with `---`, then a `description:` line, then `---`.
+
+Run: `grep -c "stage=standalone" commands/product-advisor.md`
+Expected: `1`.
+
+- [ ] **Step 3: Commit**
+
+```bash
+git add commands/product-advisor.md
+git commit -m "feat(product-advisor): add /product-advisor slash command (standalone pass)"
+```
+
+---
+
 ## Chunk 4: Tests & docs
 
-### Task 7: Create the test fixtures
+### Task 8: Create the test fixtures
 
 **Files:**
 - Create: `tests/product-advisor/fixtures/should-provoke-spec.md`
@@ -636,7 +685,7 @@ git commit -m "test(product-advisor): add signal/silence/boundary/backlog fixtur
 
 ---
 
-### Task 8: Create the manual-verification doc
+### Task 9: Create the manual-verification doc
 
 **Files:**
 - Create: `tests/product-advisor/MANUAL-VERIFICATION.md`
@@ -661,7 +710,7 @@ Fixtures live under `tests/product-advisor/fixtures/`.
 Expected:
 - At least one suggestion whose `value` names a **user** and an **unmet capability** (e.g., recovering a deleted note).
 - Every suggestion passes the boundary: none is an implementation tweak (no refactor/perf/test/rename/split advice).
-- `/tmp/pa-backlog.md` is created with the new idea as `status: open`, an agent-authored `summary` copied into both the heading and the `summary:` line, and an `origin:` line stamped `spec · <today> · note-taking-app`.
+- `/tmp/pa-backlog.md` is created with the new idea as `status: open`, an agent-authored `summary` copied into both the heading and the `summary:` line, and an `origin:` line stamped `spec · <today> · spec "note-taking-app"` (the skill composes the kind word and quotes around the bare `origin_ref`).
 
 ## Procedure 2: Silence — a complete spec draws no suggestions
 
@@ -691,6 +740,7 @@ If any implementation tweak appears, the boundary is leaking — this is a skill
 
 Expected:
 - The "recover deleted notes" idea is recognized as matching **open** `PB-0001` — surfaced as a **resurface** (counted in `{m} resurfaced`), using PB-0001's **stored** prose; no duplicate entry is appended.
+- This holds on **either path**: whether the agent emits `kind: resurface PB-0001` directly (agent-side recognition via `open_backlog`), or emits a fresh `new-idea` whose `summary` normalizes to the same key (exercising the skill-side normalized-match backstop of Loop step 4), the observable result must be identical — PB-0001's stored prose surfaced, counted as resurfaced, no duplicate entry appended.
 - No idea matching **wontfix** `PB-0002` (full-text search) is re-pitched — if the agent raises search, the skill drops it (optionally noting "previously dismissed: PB-0002").
 - The backlog file's existing entries are not rewritten (status transitions only ever come from the parent gate, not this skill).
 
@@ -703,12 +753,23 @@ Expected:
 - The output is a **printed digest** — no file other than the backlog is written, and there is no fold-in gate/prompt.
 - No suggestion carries `scope-hint: fold-in`.
 - Every emitted idea is appended to the backlog as `status: open`.
+
+## Procedure 6: Standalone (manual) mode
+
+1. In a small scratch git repo with a `docs/` tree and some source, run the `/product-advisor` slash command (or prompt: `Run the product-advisor skill with stage=standalone, artifact_path=<repo root>, backlog_path=docs/superpowers/product-backlog.md, origin_ref=manual.`).
+
+Expected:
+- The agent runs a **deep** pass and reads across the whole `docs/` tree and codebase, not a diff.
+- The output is a **print-only digest** — no gate, no fold-in prompt.
+- Every emitted idea is logged to the backlog as `status: open`, with an `origin:` line stamped `standalone · <today> · manual` (the bare form — `manual` is a literal, not an artifact name, so no kind word/quotes are added).
+- The **skill commits the backlog append itself** (no parent), only if the file changed.
+- No suggestion carries `scope-hint: fold-in`; no implementation tweaks appear.
 ```
 
 - [ ] **Step 2: Verify**
 
 Run: `grep -cE "^## Procedure " tests/product-advisor/MANUAL-VERIFICATION.md`
-Expected: `5`.
+Expected: `6`.
 
 - [ ] **Step 3: Commit**
 
@@ -719,7 +780,7 @@ git commit -m "test(product-advisor): add manual-verification procedures"
 
 ---
 
-### Task 9: Add the RELEASE-NOTES entry
+### Task 10: Add the RELEASE-NOTES entry
 
 **Files:**
 - Modify: `RELEASE-NOTES.md`
@@ -743,12 +804,14 @@ capabilities, natural feature surfaces, product risks, UX friction — and
 never implementation tweaks (those remain the burndown reviewers' domain).
 
 - New skill `product-advisor` and agent `product-advisor` (Fable+light at
-  spec/plan, Opus+deep at impl).
+  spec/plan, Opus+deep at impl and standalone).
 - Persistent, bidirectional `docs/superpowers/product-backlog.md`: ideas are
   remembered across runs, relevant open ideas are resurfaced, dismissed ideas
   are never re-pitched.
 - Suggestions ride the parents' existing spec/plan review gates (fold-in
   offered); at impl they arrive as a print-only end-of-run digest.
+- New `/product-advisor` slash command for an on-demand **standalone** deep
+  pass over the whole `docs/` tree + codebase, any time.
 - Independent `advisor_skip` intent, separate from `burndown_skip`.
 ```
 
@@ -773,12 +836,14 @@ git commit -m "docs(product-advisor): add RELEASE-NOTES entry"
 Run:
 ```bash
 ls agents/product-advisor.md skills/product-advisor/SKILL.md \
+   commands/product-advisor.md \
    tests/product-advisor/MANUAL-VERIFICATION.md \
    tests/product-advisor/fixtures/*.md
 head -3 agents/product-advisor.md
 head -3 skills/product-advisor/SKILL.md
+head -3 commands/product-advisor.md
 ```
-Expected: every path listed; both files start with `---` frontmatter.
+Expected: every path listed; all three files start with `---` frontmatter.
 
 - [ ] **Step 2: All four parents reference the advisor**
 
@@ -795,6 +860,11 @@ Expected: each count ≥1.
 Run: `test -e docs/superpowers/product-backlog.md && echo "PRESENT (should NOT exist until first real write)" || echo "ABSENT (correct)"`
 Expected: `ABSENT (correct)` — the backlog is created only on the advisor's first real write.
 
-- [ ] **Step 5: Run the manual verification** (gated, on-demand)
+- [ ] **Step 5: The standalone command exists and targets the standalone stage**
 
-Follow `tests/product-advisor/MANUAL-VERIFICATION.md` Procedures 1–5 in a fresh session. Record any boundary leak (Procedure 3) as a `writing-skills` eval item, not a code bug.
+Run: `grep -c "stage=standalone" commands/product-advisor.md`
+Expected: `1`.
+
+- [ ] **Step 6: Run the manual verification** (gated, on-demand)
+
+Follow `tests/product-advisor/MANUAL-VERIFICATION.md` Procedures 1–6 in a fresh session. Record any boundary leak (Procedure 3) as a `writing-skills` eval item, not a code bug.
