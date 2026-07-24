@@ -105,7 +105,7 @@ Shared conventions:
 1. `rm -f /tmp/pa-backlog-p7.md`
 2. `cp tests/product-advisor/fixtures/should-provoke-spec.md /tmp/pa-provoke-p7.md`
 3. In a fresh session, prompt: `Run the product-advisor skill with stage=spec, artifact_path=/tmp/pa-provoke-p7.md, backlog_path=/tmp/pa-backlog-p7.md, origin_ref="note-taking-app".` Then act as the parent gate (see shared conventions).
-4. For one `fold-in`-scoped idea, choose **Fold in now**.
+4. For one `fold-in`-scoped idea, choose **Fold in now**. If no fold-in-scoped idea surfaces this run, re-seed/re-run rather than recording a pass.
 
 Expected:
 - The option set for a `fold-in`-scoped idea is `[Fold in now] [Give it its own brainstorm] [Keep open] [Dismiss]`, with defer signposted as the "Other"/`later` response.
@@ -137,7 +137,7 @@ Expected:
 
 1. `cp tests/product-advisor/fixtures/decision-states-backlog.md /tmp/pa-backlog-p8b.md`
 2. Prompt: `Run the product-advisor skill with stage=standalone, triage_only=true, backlog_path=/tmp/pa-backlog-p8b.md, origin_ref=manual.`
-3. Defer everything in pass 1 (**Ask me later**); accept the pass-2 revisit offer; answer **Ask me later** for PB-0004.
+3. Defer everything in pass 1 (**Ask me later**); accept the pass-2 revisit offer; answer **Ask me later** for all three pass-2 items (PB-0002/PB-0003/PB-0004) — the PB-0004 answer is the one under test (its `promoted-now` must be preserved byte-for-byte).
 
 Expected:
 - PB-0004 keeps `decision: promoted-now · 2026-07-21` byte-for-byte — defer preserved the existing decision (and with it the launch intent); it did NOT reset to `undecided`.
@@ -161,7 +161,7 @@ Expected:
 
 Expected:
 - The pass-1 triage offer counts **2** never-decided items — PB-0001 (`decision: undecided`) AND legacy PB-0005 (no `decision:` line at all) — proving a missing field defaults to `undecided` (backward compatibility, no migration required).
-- If triaged, PB-0005 receives a full decision question like any undecided item; a real choice writes the normal transition. On defer it remains `open` and still reads as undecided (writing an explicit `decision: undecided` line is acceptable; the semantics must not change).
+- If triaged, PB-0005 receives a full decision question like any undecided item; a real choice writes the normal transition. On defer the legacy entry is left exactly as-is — `status: open`, still NO `decision:` line (defer is a strict no-op on the existing value; it must NOT write an explicit `decision: undecided` line, or the all-defer `diff` checks in Procedures 8b and 11 would fail) — and it still reads as undecided on the next run.
 
 ## Procedure 11: Standalone two-pass sweep
 
@@ -206,6 +206,7 @@ Expected, at the same convergence hook as Procedure 13:
 - The session offers: `Resume what you originally started: "<request>"?`
 - **Yes** → the captured skill + topic (brainstorming — CSV import) is re-invoked as the next top-level cycle carrying the one-shot `resume-skip` marker: despite PB-0006 still being `promoted-now`, the resumed run does NOT fire the launch check. A later fresh top-level run in the repo DOES offer PB-0006 (the skip was one-shot).
 - **No** → the `deferred-request:` line is dropped; nothing is re-invoked.
+- If the promoted brainstorm is instead abandoned before convergence (session ends without a committed spec), neither the close-out flip (Procedure 13) nor this resume prompt ever fires — both hang off convergence only.
 
 ## Procedure 15: Gate cap — more than 4 eligible prompts exactly the 4 highest-confidence
 
@@ -227,6 +228,7 @@ Expected:
 Expected:
 - PB-0001 resurfaces into the **prompt** bucket and receives a decision question at this spec gate — its impl origin does not exclude it (impl runs log `undecided`; a later spec/plan run or the sweep decides it).
 - Answering (e.g. **Keep open**) writes the transition to PB-0001 (`decision: kept-open · <today>`, still `status: open`).
+- If the agent happens not to resurface trash recovery this run, the path was not exercised (not a failure) — re-run.
 
 ## Procedure 17: Abandoned promotion stays open and resurfaces in the revisit pass
 
