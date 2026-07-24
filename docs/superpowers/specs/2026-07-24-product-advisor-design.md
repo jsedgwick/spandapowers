@@ -393,7 +393,8 @@ Strictly additive — no logic changes to existing flow. ~4–6 lines per parent
   (≈ line 284), before `finishing-a-development-branch`: invoke with `stage=impl`,
   `artifact_path=<repo root>` (always the repo root at impl, matching the
   burndown precedent), the distinct `diff_scope={ diff_base, diff_paths }`,
-  backlog path, `origin_ref=<the run's plan/spec name>`. Depth and model come
+  backlog path, `origin_ref=<the run's plan name>` (kind at impl is always
+  `plan`). Depth and model come
   from the skill's stage mapping (step 3), never from the parent. Emit the
   end-of-run digest (print-only — no gate, no file written), then **commit the
   backlog append before invoking `finishing-a-development-branch`** so the tree
