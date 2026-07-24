@@ -1,5 +1,25 @@
 # Superpowers Release Notes
 
+## Unreleased — Self-Actuating Backlog
+
+### self-actuating-backlog — decisions come to the user
+
+The product-advisor backlog is now self-actuating. At spec/plan gates the advisor
+presents a decision question per relevant idea (fold-in / own-brainstorm / keep-open
+/ dismiss / **ask-me-later**), driving the `open → done`/`wontfix`/stay-open
+transition automatically — no hand-editing.
+
+- New `decision:` backlog field (`undecided`/`kept-open`/`promoted`/`promoted-now`);
+  missing = `undecided` (backward compatible).
+- "Own brainstorm → now" surfaces a persisted, cross-session launch offer at the
+  start of the next top-level run; "later" waits for the standalone sweep.
+- The `/product-advisor` standalone run gains a two-pass triage sweep (the
+  clear-house catch-all), so nothing rots.
+- New `/product-advisor triage` triage-only entry point: skips the expensive deep
+  pass and runs just the two-pass triage sweep over the backlog.
+- "Ask me later" defers without muting; a promoted item's launch preserves and
+  offers to resume the user's original request.
+
 ## v5.0.8-btc.3 (2026-07-24) — Product Advisor
 
 ### product-advisor — product-lens advisory pass
