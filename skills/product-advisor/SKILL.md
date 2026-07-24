@@ -39,11 +39,19 @@ Status: open | done | wontfix. Do not delete entries — set status instead.
 
 ## PB-0001 — <title copied verbatim from the agent's summary>
 - status: open
+- decision: undecided
 - summary: <the agent's one-line summary — the de-dup key, verbatim>
 - origin: spec · 2026-07-24 · spec "some-feature"
 - value: <full prose, stored so a resurface needs no re-derivation>
 - suggestion: <full prose>
 ```
+
+- **`decision:` field** (self-actuating backlog) — every `open` entry carries a
+  `decision:` line: `undecided` | `kept-open · <date>` | `promoted · <date>` |
+  `promoted-now · <date>`. A **missing** `decision:` on an `open` entry is read
+  as `undecided` (backward-compatible with pre-feature entries). Full semantics:
+  see `docs/superpowers/specs/2026-07-24-self-actuating-backlog-design.md`
+  § "Decision state in the backlog".
 
 **Lifecycle — three outcomes, stated once here:**
 
@@ -75,7 +83,7 @@ These post-gate transitions are performed by the **parent skill** (which owns th
      - match with a `wontfix`/`done` entry → **dropped** (optionally surfaced as "previously dismissed: PB-NNNN"); never appended.
      - otherwise → genuinely new.
 
-5. **Persist.** Append **all** genuinely-new ideas (including `fold-in`-scoped ones) to `backlog_path`, each with: a fresh `PB-NNNN`; `status: open`; the agent's `summary` copied **verbatim** as both the entry heading title and the `summary:` line; an `origin:` stamp of `{stage} · {current_date} · {kind} "{origin_ref}"` — where `{kind}` is determined by stage: `spec` at spec stage, `plan` at plan stage, and `plan` at impl (SDD always executes a plan); the skill composes the kind word and quotes around the bare `origin_ref` (e.g., `spec · 2026-07-24 · spec "some-feature"`). **Exception — `standalone`:** `origin_ref` is the literal `manual` (not an artifact name), so the stamp is the bare `standalone · {current_date} · manual` with no kind word or quotes. Also append the full `value`/`suggestion` prose. The skill writes the file; the agent never touches it. This skill makes **no commit** at spec/plan/impl — the parent commits the append (see Parent commit ownership); at standalone, where no parent exists, the skill commits its own append.
+5. **Persist.** Append **all** genuinely-new ideas (including `fold-in`-scoped ones) to `backlog_path`, each with: a fresh `PB-NNNN`; `status: open`; the agent's `summary` copied **verbatim** as both the entry heading title and the `summary:` line; an `origin:` stamp of `{stage} · {current_date} · {kind} "{origin_ref}"` — where `{kind}` is determined by stage: `spec` at spec stage, `plan` at plan stage, and `plan` at impl (SDD always executes a plan); the skill composes the kind word and quotes around the bare `origin_ref` (e.g., `spec · 2026-07-24 · spec "some-feature"`). **Exception — `standalone`:** `origin_ref` is the literal `manual` (not an artifact name), so the stamp is the bare `standalone · {current_date} · manual` with no kind word or quotes. Also append the full `value`/`suggestion` prose. Each new entry is written `decision: undecided` (the spec/plan gate decides it in the same run, subject to the 4-item cap; impl leaves it `undecided`; standalone may decide it via the sweep). The skill writes the file; the agent never touches it. This skill makes **no commit** at spec/plan/impl — the parent commits the append (see Parent commit ownership); at standalone, where no parent exists, the skill commits its own append.
 
 6. **Surface** (stage-dependent). Order suggestions by `confidence` (high → med → low); show the confidence as a tag on each. Resurfaced ideas carry the fresh `scope-hint`/`confidence` the agent emitted, so they classify and sort like new ones.
    - **spec / plan** — return the suggestions to the parent for presentation at its existing review gate: "the advisor surfaced N product ideas; the `fold-in` ones I can add to the {spec|plan} now; all are logged `open` in the backlog." `own-spec`/`backlog` ideas are mentioned, not folded.
