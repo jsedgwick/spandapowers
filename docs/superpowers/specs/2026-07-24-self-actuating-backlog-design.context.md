@@ -20,8 +20,13 @@ refines the hard half of PB-0001.
 - **Catch-all = standalone sweep (user chose over age-based/none):** the
   user-triggered `/product-advisor` standalone run offers to triage ALL still-
   `undecided` items after its digest. No automatic/age-based nagging.
-- **Volume** bounded by relevance → one question per item; triage multi-select
-  only as a >4 fallback.
+- **Volume** bounded by relevance → one question per item, up to 4 per run. If
+  more than 4 are eligible in a run, prompt the 4 highest-confidence and leave the
+  rest `undecided` (they resurface next relevant run or in the sweep). The
+  standalone sweep is exempt from the cap — it triages every undecided item,
+  batched ≤4 per question call. (Refined during round-1 burndown from the earlier
+  "triage multi-select fallback", which is infeasible under AskUserQuestion's
+  4-option cap.)
 - **Own-brainstorm → ask "now or later" per item (user chose over tag-only /
   launch-now).** "Now" = launch at the current run's handoff boundary (never a
   nested brainstorm); "later" = leave promoted/ready.

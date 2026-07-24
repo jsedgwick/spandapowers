@@ -43,11 +43,14 @@ already exists (spec/plan gates) and only for items relevant to the work in flig
    unrelated work.
 3. **Volume is bounded by relevance** → one decision question per relevant item,
    up to 4 items per run; if more are eligible, only the 4 highest-confidence
-   items are prompted this run and the rest stay `undecided`.
-4. **Own-brainstorm → ask "now or later" per item.** "Now" means *launch as the
-   next top-level cycle once the current work hands off* — per-surface rules in
-   the "Own-brainstorm → now" mechanics section; never a nested brainstorm,
-   never preempting in-flight work. "Later" leaves the item ready to start.
+   items are prompted this run and the rest stay `undecided`. This cap applies
+   **only to relevance-filtered spec/plan-gate runs**; the standalone sweep is
+   exempt and unbounded (see "At the standalone sweep").
+4. **Own-brainstorm → ask "now or later" per item.** "Now" surfaces a launch
+   offer at the **start of the next top-level Superpowers run** (persisted in
+   the backlog, so it works across sessions) — see the "Own-brainstorm → now"
+   mechanics section; never a nested brainstorm, never preempting in-flight
+   work. "Later" leaves the item ready to start.
 5. **Decided items go quiet.** A `kept-open` item still resurfaces as a *mention*
    but never re-prompts; the standalone sweep's optional revisit pass (see "At
    the standalone sweep") is where it can be revisited.
@@ -80,9 +83,9 @@ One new per-entry field, `decision:`, distinguishes "open, never decided" from
 - **`promoted · <date>`** — user chose "own brainstorm," to start later. Stays
   `open` until the resulting spec converges, then → `done`.
 - **`promoted-now · <date>`** — user chose "own brainstorm," to start now. Same
-  close-out as `promoted`; the start-now intent is persisted here so any later
-  session honors it by surfacing the launch offer at the item's per-surface
-  launch point (or the next run start).
+  close-out as `promoted`; the start-now intent is persisted here so this or
+  any later session honors it by surfacing the launch offer at the start of
+  the next top-level Superpowers run (see "Own-brainstorm → now" mechanics).
 
 Once an item leaves `open` (→ `done` via fold-in or a completed promotion, or →
 `wontfix` via dismissal) it carries the existing `resolution:` line and `decision:`
@@ -115,7 +118,10 @@ matched entry's `decision:` state — so a new-idea that de-dups onto a
 `kept-open` entry is a mention, not a prompt.
 
 `kept-open`, `promoted`, and `promoted-now` items that resurface are
-**mentioned, not prompted**.
+**mentioned, not prompted**. This refers to the *decision* prompt only:
+`promoted-now` items additionally trigger the separate run-start launch offer
+(see "Own-brainstorm → now" mechanics), which is a launch offer, not a
+decision prompt.
 
 ## The decision question sets
 
@@ -131,7 +137,7 @@ PB-0007 — "Offline-first sync"   [confidence: high]
 | Choice | Backlog effect | Side effect |
 |---|---|---|
 | **Fold in now** | `status → done`; `resolution: folded into <artifact>` | apply the fold-in edit to the current spec/plan |
-| **Own brainstorm** | `decision → promoted-now · <date>` ("now") or `promoted · <date>` ("later"); stays `open` | then ask **"now or later?"** — "now" launches per the per-surface rules below; "later" leaves it ready |
+| **Own brainstorm** | `decision → promoted-now · <date>` ("now") or `promoted · <date>` ("later"); stays `open` | then ask **"now or later?"** — "now" persists the intent, honored by the launch offer at the start of the next top-level run (see mechanics below); "later" leaves it ready |
 | **Keep open** | `decision → kept-open · <date>` (stays `open`) | goes quiet — no re-prompt |
 | **Dismiss** | `status → wontfix` | one-line free-text follow-up captured as `resolution:` |
 
@@ -153,16 +159,26 @@ The sweep's scope is defined here, once, in two passes:
    `undecided` open items exist, offer: *"N open ideas have never been decided —
    triage them now?"* If yes, run the same per-item flow over **all** `undecided`
    items (not relevance-filtered — this is the deliberate clear-house).
-2. **Optional revisit of decided-but-open items.** Then, if any `kept-open` or
-   stalled `promoted`/`promoted-now` items exist, offer a second pass: *"also
-   revisit N kept-open / stalled-promoted items?"* If accepted, run the same
-   per-item flow over those decided-but-still-`open` entries. This is the only
-   surface where decided items are re-prompted — it is what keeps the "nothing
-   rots forever" guarantee true.
+2. **Optional revisit of decided-but-open items.** Then, if any `kept-open`
+   items or still-`open` `promoted`/`promoted-now` items (i.e., any promoted
+   item whose brainstorm hasn't converged yet) exist, offer a second pass:
+   *"also revisit N kept-open / still-open promoted items?"* The revisit scope
+   is exactly that — **every** still-`open` `promoted` and `promoted-now` item
+   plus every `kept-open` item, with **no age filter** (no "stalled"
+   heuristic). If accepted, run the same per-item flow over those
+   decided-but-still-`open` entries. This is the only surface where decided
+   items are re-prompted — it is what keeps the "nothing rots forever"
+   guarantee true.
 
 In both passes the option set **drops "Fold in"** (nothing to fold into):
 `[Give it its own brainstorm] [Keep open] [Dismiss]` — consistent with impl and
 standalone having no fold-in path.
+
+The sweep is **unbounded**: the "4 highest-confidence per run" cap applies
+only to relevance-filtered spec/plan-gate runs. Pass 1 triages **every**
+undecided item and pass 2 every to-revisit decided item — batched at up to 4
+questions per `AskUserQuestion` call, iterated across multiple calls, in
+backlog order.
 
 ### Skip interaction
 
@@ -171,70 +187,87 @@ If `advisor_skip` is set for a run, the whole advisory — including decision pr
 
 ## "Own-brainstorm → now" mechanics
 
-"Now" must not nest a brainstorm inside the running one, and it never preempts
-or replaces the work in flight — the promoted brainstorm always queues behind
-it. The item is marked `decision: promoted-now · <date>` — a **persisted**
-backlog value, not transient run state — so the intent survives a session
-boundary: any later session honors it by surfacing the launch offer at the next
-run start or launch point. The launch point is defined per surface:
+Choosing "own brainstorm" never nests a brainstorm inside the running one and
+never preempts in-flight work. The persisted `decision:` value records the
+intent — `promoted-now` (start soon) or `promoted` (start later) — and a
+**single launch mechanism** honors it:
 
-- **Spec gate:** the promoted item's brainstorm is offered as the next top-level
-  cycle **after** the current spec's downstream work (its plan, and impl if run
-  in-session) hands off — not mid-cycle. It never interrupts writing the
-  current spec's plan.
-- **Plan gate (Execution Handoff):** the offer is made after the Execution
-  Handoff exchange completes and before dispatching the execution skill.
-- **Standalone sweep:** the promoted item's brainstorm launches as the next
-  top-level cycle after the sweep completes.
+- **`promoted-now`**: a launch offer surfaces at the **start of the next
+  top-level Superpowers run** — the next `brainstorming`, `writing-plans`, or
+  `subagent-driven-development` invocation, in this or any later session. At
+  run start, before its normal work, that skill checks the backlog for
+  `promoted-now` items and offers: *"You have N idea(s) promoted to start now
+  — brainstorm one now, or continue?"* On "brainstorm now" it invokes
+  `brainstorming` for that item as the top-level cycle (passing its
+  `PB-NNNN`); on "continue" the offer repeats at the next run start until
+  acted on. Because the intent is persisted in the backlog, this works across
+  sessions and needs no transient state.
+- **`promoted` (later)**: no proactive offer; the item surfaces only in the
+  standalone sweep's revisit pass (consistent with locked decision 5 —
+  decided items go quiet).
 
-At the launch point the orchestrator surfaces it prominently: *"You promoted
-PB-0007 to start now — kick off its brainstorm?"* On yes it invokes
-`brainstorming` for that item as the next top-level cycle. "Later" (`decision:
-promoted · <date>`) leaves the item to surface at run-end and in the sweep's
-optional revisit pass.
+The run-start launch check is **not relevance-filtered** — `promoted-now`
+items surface regardless of the current artifact.
 
-**Promotion close-out:** when a promoted item's brainstorm is launched via the
-run-end / sweep launch offer, the orchestrator passes `PB-NNNN` into the
-`brainstorming` invocation; `brainstorming` records it in the new spec's context
-file as a `Promoted-from: PB-NNNN` line. On that spec's convergence (spec
-written and committed — not plan or impl completion), the entry flips
-`open → done` with `resolution: promoted → spec at <path>`. Only launches
-through this supported offer carry the tag: a plain user-initiated brainstorm
-that doesn't go through the offer won't auto-close the entry — the item stays
-`promoted` and the sweep's optional revisit pass catches it, so "no orphan"
-still holds via the sweep.
+**Promotion close-out:** the launch passes `PB-NNNN` into the `brainstorming`
+invocation; `brainstorming` records it in the new spec's context file as a
+`Promoted-from: PB-NNNN` line. On that spec's convergence (spec written and
+committed — not plan or impl completion), the entry flips `open → done` with
+`resolution: promoted → spec at <path>`. A `promoted` or `promoted-now` item
+whose brainstorm is never launched through this mechanism stays `open` and is
+caught by the sweep's revisit pass — no orphan. Only launches through the
+run-start offer carry the tag: a plain user-initiated brainstorm that doesn't
+go through the offer won't auto-close the entry — the sweep catches it the
+same way.
 
 ## Surfaces that change
 
-The `product-advisor` **agent is unchanged**. Four host-side surfaces change:
+The `product-advisor` **agent is unchanged**. Five host-side surfaces change:
 
 - **`skills/product-advisor/SKILL.md`** — parse/write the `decision:` field
   (missing = `undecided`); persist new items `decision: undecided`; return to the
   parent an **eligibility list** (new + `undecided`-and-resurfaced → prompt;
   `kept-open`/`promoted`/`promoted-now` resurfaced → mention). At standalone,
   self-drive the two-pass sweep and its question sets, then self-commit.
-- **`skills/brainstorming/SKILL.md`** — at the User Review Gate, drive the per-item
-  question sets over the eligibility list, apply outcomes, perform fold-in edits,
-  then the existing backlog commit. Handle the promotion-close-out flip when a
-  spec launched from a promoted item (carrying its `Promoted-from: PB-NNNN`
-  line) converges.
-- **`skills/writing-plans/SKILL.md`** — the same decision flow at the Execution
-  Handoff.
+- **`skills/brainstorming/SKILL.md`** — at run start, check the backlog for
+  `promoted-now` items and surface the launch offer (reads the backlog at run
+  start; **not relevance-filtered**). At the User Review Gate, drive the
+  per-item question sets over the eligibility list, apply outcomes, perform
+  fold-in edits, then the existing backlog commit. Handle the
+  promotion-close-out flip when a spec launched from a promoted item (carrying
+  its `Promoted-from: PB-NNNN` line) converges.
+- **`skills/writing-plans/SKILL.md`** — the same run-start `promoted-now`
+  launch check (backlog read at run start, not relevance-filtered), plus the
+  same decision flow at the Execution Handoff.
+- **`skills/subagent-driven-development/SKILL.md`** — the run-start
+  `promoted-now` launch check only (backlog read at run start, not
+  relevance-filtered); no decision-prompt flow.
 - **`commands/product-advisor.md`** (standalone) — unchanged invocation; the sweep
   behavior lives in the skill.
 
 Existing control flow in each parent is untouched — the decision prompts slot into
-pauses that already exist, and "now" launches only at the per-surface points
-defined in the mechanics section above.
+pauses that already exist, and "now" launches only via the single run-start
+offer defined in the mechanics section above.
 
 **Relationship to the product-advisor spec:** this spec **amends**
 `docs/superpowers/specs/2026-07-24-product-advisor-design.md`. The
-implementation must update two of its shipped statements: the skill's
-standalone behavior (now a sweep with interactive decisions, not only a
-print-only digest), and the ownership split — post-gate transitions remain
-parent-owned at spec/plan while the skill self-drives decisions only at
-standalone. The original advisor spec stays authoritative except where this one
-supersedes it on the decision loop.
+implementation must update its shipped statements wherever this spec
+supersedes them, **including** (non-exhaustively):
+
+- the skill's standalone behavior — the shipped "print-only digest, no gate"
+  statement is superseded by the digest-plus-sweep behavior with interactive
+  decisions;
+- the ownership split — post-gate transitions remain parent-owned at
+  spec/plan while the skill self-drives decisions only at standalone;
+- the gate treatment of `own-spec`- and `backlog`-scoped items — the original
+  spec/SKILL.md's "logged open and mentioned — not folded, not auto-dismissed"
+  is superseded by the three-option decision prompt;
+- the lifecycle rule that a non-response leaves an item silently `open` —
+  superseded by the explicit decision prompt: an item stays `undecided`, not
+  silently decided.
+
+The original advisor spec stays authoritative except where this one supersedes
+it on the decision loop.
 
 ## Testing
 
@@ -252,18 +285,22 @@ interactive `AskUserQuestion`, not CI-automatable):
     only);
   - an `undecided` impl-origin item **does** prompt when relevant at a later spec
     run;
-  - the standalone sweep covers all `undecided` items and its option set omits
-    "Fold in";
-  - "own-brainstorm → now" surfaces the launch offer at its per-surface launch
-    point and, on yes, starts the promoted item's brainstorm as the next
-    top-level cycle;
-  - with 5+ eligible items in one run, exactly the **4 highest-confidence**
-    items are prompted; the rest stay `undecided` and resurface later;
+  - the standalone sweep covers all `undecided` items (unbounded — batched at
+    up to 4 questions per `AskUserQuestion` call, iterated) and its option set
+    omits "Fold in";
+  - "own-brainstorm → now" surfaces the launch offer at the start of the next
+    top-level run (`brainstorming`, `writing-plans`, or
+    `subagent-driven-development`), including in a later session, and on
+    "brainstorm now" starts the promoted item's brainstorm as the top-level
+    cycle; on "continue" the offer repeats at the next run start;
+  - with 5+ eligible items at one spec/plan gate, exactly the **4
+    highest-confidence** items are prompted; the rest stay `undecided` and
+    resurface later;
   - promotion close-out: when a promoted item's spec converges, its entry flips
     `open → done` with `resolution: promoted → spec at <path>`;
   - an abandoned promotion (launched outside the supported offer, or never
-    launched) stays `promoted` and resurfaces in the sweep's optional revisit
-    pass;
+    launched) stays `open` under `promoted`/`promoted-now` and resurfaces in
+    the sweep's optional revisit pass;
   - a legacy entry with no `decision:` field is treated as `undecided`.
 
 ## Non-goals
