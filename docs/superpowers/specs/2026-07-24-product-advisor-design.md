@@ -1,5 +1,7 @@
 # Product Advisor — Design
 
+> **Superseded-in-part** by `docs/superpowers/specs/2026-07-24-self-actuating-backlog-design.md` (decision lifecycle / standalone sweep / transition ownership) — the rest of this document is a point-in-time historical record.
+
 **Date:** 2026-07-24
 **Status:** Approved design, pre-implementation
 **Author:** brainstormed with the human partner via `spandapowers:brainstorming`

@@ -58,9 +58,9 @@ Status: open | done | wontfix. Do not delete entries — set status instead.
 - Every idea is written `open`.
 - An idea the user **accepts as a fold-in** → `open → done`, with a `resolution:` line noting it was folded into the spec/plan.
 - An idea the user **explicitly dismisses** → `open → wontfix`, with a `resolution:` line recording the user's reason. `wontfix` requires an explicit dismissal — never silence.
-- An idea the user neither folds in nor rejects **stays `open`** (no transition) and remains in the resurfacing pool. `own-spec`- and `backlog`-scoped ideas are logged `open` and mentioned — not folded, not auto-dismissed.
+- An idea the user defers — the explicit "Ask me later"/defer outcome of its decision prompt (§ "Decision question sets") — **stays `open`** with `decision: undecided` and remains in the resurfacing pool. Deferral is an explicit prompt outcome, never a silent non-response. `own-spec`- and `backlog`-scoped ideas are logged `open` and get their own decision prompt (the no-fold-in option set) — never auto-dismissed.
 
-These post-gate transitions are performed by the **parent skill** (which owns the gate), never by this skill or the agent. Re-pitch prevention comes from `wontfix`/`done` entries being seen in de-dup (step 4) and `wontfix` entries appearing in the agent's `open_backlog` digest.
+These transitions are **parent-owned at the spec/plan gates** (the parent owns the gate) and **self-driven by this skill at standalone** (the sweep); the agent never performs them. Re-pitch prevention comes from `wontfix`/`done` entries being seen in de-dup (step 4) and `wontfix` entries appearing in the agent's `open_backlog` digest.
 
 ## Decision question sets
 
@@ -112,7 +112,7 @@ the rest `undecided`.
 6. **Surface** (stage-dependent). Order suggestions by `confidence` (high → med → low); show the confidence as a tag on each. Resurfaced ideas carry the fresh `scope-hint`/`confidence` the agent emitted, so they classify and sort like new ones.
    - **spec / plan** — return the suggestions to the parent for presentation at its existing review gate: "the advisor surfaced N product ideas; the `fold-in` ones I can add to the {spec|plan} now; all are logged `open` in the backlog." The return includes an **eligibility list** partitioned into a *prompt* bucket (genuinely-new items + `undecided` items resurfaced this run) and a *mention* bucket (resurfaced `kept-open`/`promoted`/`promoted-now` items — surfaced for context, no decision question); the parent drives one decision question per prompt-bucket item at its gate (§ "Decision question sets"; spec § "The prompt-eligibility rule").
    - **impl** — return an **end-of-run digest**: a markdown summary with each idea's full `value`/`suggestion` prose. **Print-only — never written to a file.** No gate. Every impl idea is logged `open` regardless of `scope-hint`.
-   - **standalone** — same as impl: a **print-only** on-demand digest, no gate, every idea logged `open`. The difference is the trigger (user-invoked) and the scope (whole `docs/` + codebase, not a diff). Standalone additionally self-drives the sweep after the digest — see § "Standalone sweep (self-driven)".
+   - **standalone** — prints the same **print-only** on-demand digest as impl (never written to a file), every idea logged `open`. The differences: the trigger (user-invoked), the scope (whole `docs/` + codebase, not a diff), and the run does not end at the digest — the skill then self-drives the two-pass triage sweep, driving interactive decisions and self-committing; see § "Standalone sweep (self-driven)".
 
 7. **Return** a trajectory line: `product-advisor: {stage}, {n} new, {m} resurfaced`. The skill returns before the parent's gate, so it cannot know the fold-in count — the **parent** reports `{k} folded in` after its gate resolves.
 
@@ -156,4 +156,4 @@ The skill writes the backlog and, except at standalone, never commits — a pare
 
 - **Never blocks or breaks a run.** Crash/malformed output → one retry → skip-and-note. Missing backlog file → treated as empty. Bad/stale PB reference → drops only that one suggestion. At `standalone`, a failed self-commit (the one place this skill touches git) is likewise non-fatal: report it and continue — the backlog file is still written, so the user can commit it manually.
 - **Read-only against artifacts.** The advisor proposes; parents own every spec/plan edit and commit. This preserves the existing burndown → user-review contract.
-- **The agent never writes the backlog.** All writes are host-side: the skill appends; the parent applies post-gate status transitions.
+- **The agent never writes the backlog.** All writes are host-side: the skill appends; status transitions are parent-applied at the spec/plan gates and skill-applied at standalone (the sweep).
