@@ -399,10 +399,14 @@ Strictly additive — no logic changes to existing flow. ~4–6 lines per parent
   backlog append before invoking `finishing-a-development-branch`** so the tree
   is clean entering finishing. **Skip if `diff_paths` is empty** (reuse burndown's
   guard — nothing built, nothing to advise on).
-- **`executing-plans/SKILL.md`** — has no burndown pass of its own (it delegates
-  impl to SDD), so **no separate insertion**; the impl advisory happens inside the
-  SDD run it delegates to. Add a one-line note pointing at SDD so it isn't
-  mistaken for a gap.
+- **`executing-plans/SKILL.md`** — a **sibling** executor to SDD, not a delegator:
+  it runs the plan's tasks itself and is the fallback path used when subagents are
+  unavailable (SDD is recommended when they are). It has no burndown pass either,
+  and product-advisor — which dispatches a subagent — is likewise **not wired
+  here** (consistent with how burndown treats executing-plans). So **no separate
+  insertion**; add a one-line note that the advisor runs in the SDD path, and that
+  a user on this path can run the `/product-advisor` standalone command afterward
+  for the product-lens pass — so the absence isn't mistaken for an unhandled gap.
 - **`commands/product-advisor.md`** (new) — the manual entry point. Invokes the
   `product-advisor` skill with `stage=standalone`, `artifact_path=<repo root>`,
   the backlog path, and `origin_ref=manual`. No gate; the skill commits its own

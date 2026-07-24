@@ -504,10 +504,10 @@ Expected: see the section headings and any reference to SDD / finishing. Pick a 
 
 - [ ] **Step 2: Add a one-line note**
 
-Add a short note (as a new sentence or a one-line callout) at that location:
+Add a short note (a callout) at that location. Note: `executing-plans` is a **sibling** executor to SDD (it runs tasks itself; SDD is the recommended alternative when subagents are available) — it does NOT delegate to SDD, so the note must not claim it does:
 
 ```markdown
-> **Product advisory:** this skill has no separate product-advisor pass. The impl-stage product advisory runs inside the `subagent-driven-development` run this skill delegates implementation to — it is not a gap here.
+> **Product advisory:** this skill has no product-advisor pass of its own. The product advisor (like burndown-reviews) is wired only into the `subagent-driven-development` impl path — both dispatch subagents, and SDD is the recommended executor when subagents are available. If you execute a plan with this skill and want the product-lens pass, run the `/product-advisor` slash command afterward (standalone mode) for an on-demand deep pass over docs + codebase.
 ```
 
 - [ ] **Step 3: Verify**
