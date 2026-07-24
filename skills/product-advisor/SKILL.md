@@ -58,7 +58,7 @@ Status: open | done | wontfix. Do not delete entries — set status instead.
 - Every idea is written `open`.
 - An idea the user **accepts as a fold-in** → `open → done`, with a `resolution:` line noting it was folded into the spec/plan.
 - An idea the user **explicitly dismisses** → `open → wontfix`, with a `resolution:` line recording the user's reason. `wontfix` requires an explicit dismissal — never silence.
-- An idea the user defers — the explicit "Ask me later"/defer outcome of its decision prompt (§ "Decision question sets") — **stays `open`** with `decision: undecided` and remains in the resurfacing pool. Deferral is an explicit prompt outcome, never a silent non-response. `own-spec`- and `backlog`-scoped ideas are logged `open` and get their own decision prompt (the no-fold-in option set) — never auto-dismissed.
+- An idea the user defers — the explicit "Ask me later"/defer outcome of its decision prompt (§ "Decision question sets") — **stays `open` with its existing `decision:` unchanged** (defer is a no-op: `undecided` for a never-decided item; a sweep-revisit item keeps its `kept-open`/`promoted`/`promoted-now`; a legacy entry keeps no `decision:` line) and remains in the resurfacing pool. Deferral is an explicit prompt outcome, never a silent non-response. `own-spec`- and `backlog`-scoped ideas are logged `open` and get their own decision prompt (the no-fold-in option set) — never auto-dismissed.
 
 These transitions are **parent-owned at the spec/plan gates** (the parent owns the gate) and **self-driven by this skill at standalone** (the sweep); the agent never performs them. Re-pitch prevention comes from `wontfix`/`done` entries being seen in de-dup (step 4) and `wontfix` entries appearing in the agent's `open_backlog` digest.
 
