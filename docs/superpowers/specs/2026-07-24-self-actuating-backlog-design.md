@@ -260,12 +260,29 @@ intent — `promoted-now` (start soon) or `promoted` (start later) — and a
 The run-start launch check is **not relevance-filtered** — `promoted-now`
 items surface regardless of the current artifact.
 
+**When the launch check runs (top-level detection).** The check fires **only on
+a user-initiated top-level run** — a `brainstorming`, `writing-plans`, or
+`subagent-driven-development` invocation the *user* started directly. A skill
+invoked as a **downstream transition of another Superpowers skill in the same
+pipeline** (e.g., `brainstorming` → `writing-plans` at its terminal step, or
+`writing-plans` → SDD at the Execution Handoff) is **not** a fresh top-level run
+and **skips** the check — otherwise a `promoted-now` item chosen at a brainstorm
+gate would be re-offered the instant the pipeline transitions to planning,
+preempting the in-flight work (violating "never preempt"). Concretely, a parent
+skips its run-start launch check when **any** of these holds: (a) it was invoked
+as a transition/sub-step from another Superpowers skill (not directly by the
+user); (b) it carries a `Promoted-from: PB-NNNN` (the recursion carve-out below);
+or (c) it carries a **one-shot `resume-skip` marker** (the resume path — see
+"Resuming the deferred request"). The three suppression signals are passed the
+same way: as invocation parameters the launching/transitioning skill sets when it
+invokes the next skill.
+
 **Recursion carve-out:** a top-level run invoked via this launch path (i.e.,
 carrying a `Promoted-from: PB-NNNN`) skips the run-start `promoted-now` check
 **entirely** — it never re-offers the item it was launched to brainstorm, and
 it does not offer any other pending `promoted-now` items either (no
 offer-chaining). Any remaining `promoted-now` items are re-offered at the
-next **non-promoted** top-level run start. Without the carve-out, the launched
+next user-initiated top-level run start. Without the carve-out, the launched
 run's own run-start check would re-find the same still-`promoted-now` entry
 (it flips to `done` only at spec convergence) and re-offer it, recursing.
 
@@ -287,15 +304,17 @@ same way.
 convergence — the **same** hook that fires the `open → done` close-out flip, so
 no new pause is added — additionally offers: *"Resume what you originally
 started: '<deferred request>'?"* On yes, the orchestrator re-invokes the
-captured skill with the captured topic as the next top-level cycle; on no, the
-line is dropped. This closes the loop on **both** intents (the promoted idea and
-the user's original work), not just one. A run launched via this resume path
-**skips the run-start `promoted-now` check once** — mirroring the recursion
-carve-out's intent of letting the restored flow proceed (the resumed run is a
-fresh top-level invocation with no `Promoted-from:` tag, so without this it
-would immediately re-offer remaining `promoted-now` items and deflect the very
-request the resume just restored); any remaining `promoted-now` items are
-re-offered at the next ordinary run start. If the deferred brainstorm is abandoned
+captured skill (which may be `brainstorming`, `writing-plans`, or
+`subagent-driven-development`) with the captured topic as the next top-level
+cycle; on no, the line is dropped. This closes the loop on **both** intents (the
+promoted idea and the user's original work), not just one. The re-invocation
+sets the **one-shot `resume-skip` marker** (a suppression signal per "When the
+launch check runs"), so the resumed run **skips its run-start `promoted-now`
+check once** — whichever of the three skills it is. Without this the resumed run
+(a fresh top-level invocation with no `Promoted-from:` tag) would immediately
+re-offer remaining `promoted-now` items and deflect the very request the resume
+just restored. Any remaining `promoted-now` items are re-offered at the next
+ordinary user-initiated top-level run start. If the deferred brainstorm is abandoned
 before convergence, the `deferred-request:` line rides with its context file and
 the offer simply never fires — no orphaned prompt.
 
