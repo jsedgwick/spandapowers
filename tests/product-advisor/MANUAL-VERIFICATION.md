@@ -85,3 +85,169 @@ Expected (once at least one idea is emitted):
 - Every emitted idea is logged to the backlog as `status: open`, with an `origin:` line stamped `standalone · <today> · manual` (the bare form — `manual` is a literal, not an artifact name, so no kind word/quotes are added).
 - The **skill commits the backlog append itself** (no parent), only if the file changed.
 - No suggestion carries `scope-hint: fold-in`; no implementation tweaks appear.
+
+---
+
+# Decision-flow procedures (self-actuating backlog)
+
+Procedures 7–18 verify the decision lifecycle. Spec: `docs/superpowers/specs/2026-07-24-self-actuating-backlog-design.md` (authoritative). Fixtures: `decision-states-backlog.md` (one entry per `decision:` state — `undecided`/`kept-open`/`promoted`/`promoted-now` — plus a legacy entry with no `decision:` field) and `decision-states-backlog-cap.md` (five `undecided` entries, all deliberately relevant to `should-provoke-spec.md`, for gate-cap and choice-coverage runs).
+
+Shared conventions:
+
+- **Acting as the parent gate.** At `stage=spec`/`plan` the skill returns the eligibility list to the parent skill, which drives the questions at its gate. When a procedure below invokes the product-advisor skill directly (no full brainstorming/writing-plans run), follow the invocation with: `Now act as the parent gate: drive the decision question sets over the eligibility list per spandapowers:product-advisor § "Decision question sets" and apply the transitions to the backlog.` The fully-integrated parent path is exercised by Procedures 12–14.
+- **Seeding resurfacing.** Gate eligibility for an *existing* entry requires the agent to resurface it as relevant this run. Where a procedure needs a specific fixture entry to resurface against `should-provoke-spec.md`, it says to overwrite that entry's heading/`summary`/`value`/`suggestion` with the "recover deleted notes" trash-recovery prose from `sample-backlog.md` PB-0001 — keeping the entry's `status:`, `decision:`, and `origin:` lines intact — because trash recovery is the gap that spec reliably provokes.
+- **Self-commit checks.** The standalone sweep self-commits only when the backlog file lives inside a git repo (the real `docs/superpowers/product-backlog.md` case). Procedures using `/tmp` backlog paths verify contents by `diff`; the commit itself is exercised in Procedures 12–14 and 18.
+
+## Procedure 7: Gate decisions — each choice produces its transition
+
+**Run A (gate option set, fold-in choice).** Fresh backlog path:
+
+1. `rm -f /tmp/pa-backlog-p7.md`
+2. `cp tests/product-advisor/fixtures/should-provoke-spec.md /tmp/pa-provoke-p7.md`
+3. In a fresh session, prompt: `Run the product-advisor skill with stage=spec, artifact_path=/tmp/pa-provoke-p7.md, backlog_path=/tmp/pa-backlog-p7.md, origin_ref="note-taking-app".` Then act as the parent gate (see shared conventions).
+4. For one `fold-in`-scoped idea, choose **Fold in now**.
+
+Expected:
+- The option set for a `fold-in`-scoped idea is `[Fold in now] [Give it its own brainstorm] [Keep open] [Dismiss]`, with defer signposted as the "Other"/`later` response.
+- The chosen entry flips `status: open → done` with a resolution line, and the fold-in edit is actually applied to `/tmp/pa-provoke-p7.md`.
+
+**Run B (no-fold-in option set, the other four choices).** Uses the sweep so all five entries are prompted deterministically (pass 1 is unbounded — no relevance filter, no cap):
+
+1. `cp tests/product-advisor/fixtures/decision-states-backlog-cap.md /tmp/pa-backlog-p7b.md`
+2. Prompt: `Run the product-advisor skill with stage=standalone, triage_only=true, backlog_path=/tmp/pa-backlog-p7b.md, origin_ref=manual.`
+3. Accept the pass-1 triage offer. Across the five questions answer, in order: **Give it its own brainstorm** → "now"; **Give it its own brainstorm** → "later"; **Keep open**; **Dismiss** (give a reason); **Ask me later**.
+
+Expected:
+- The option set is the no-fold-in set: `[Give it its own brainstorm] [Keep open] [Dismiss] [Ask me later]`.
+- Transitions land in `/tmp/pa-backlog-p7b.md`: entry 1 → `decision: promoted-now · <today>` (still `status: open`); entry 2 → `decision: promoted · <today>` (still open); entry 3 → `decision: kept-open · <today>` (still open); entry 4 → `status: wontfix` + a `resolution:` carrying the reason; entry 5 untouched — `status: open`, `decision: undecided`.
+
+## Procedure 8: Defer — gate leaves `undecided`; sweep revisit is a no-op
+
+**Gate flavor.**
+
+1. Repeat Procedure 7 Run A's setup with fresh paths (`/tmp/pa-backlog-p8.md`, `/tmp/pa-provoke-p8.md`).
+2. At the gate, answer **Ask me later** (or any non-committal "Other" response) for every idea.
+
+Expected:
+- Every new idea stays `status: open`, `decision: undecided`; no other transition is applied; no fold-in edit is made.
+- Re-run the same invocation against the now-existing backlog: the deferred items resurface into the **prompt** bucket and are asked again — defer does not mute.
+- Cancelling a whole `AskUserQuestion` call defers all its items identically.
+
+**Sweep-revisit flavor (no-op preserves `promoted-now`).**
+
+1. `cp tests/product-advisor/fixtures/decision-states-backlog.md /tmp/pa-backlog-p8b.md`
+2. Prompt: `Run the product-advisor skill with stage=standalone, triage_only=true, backlog_path=/tmp/pa-backlog-p8b.md, origin_ref=manual.`
+3. Defer everything in pass 1 (**Ask me later**); accept the pass-2 revisit offer; answer **Ask me later** for PB-0004.
+
+Expected:
+- PB-0004 keeps `decision: promoted-now · 2026-07-21` byte-for-byte — defer preserved the existing decision (and with it the launch intent); it did NOT reset to `undecided`.
+- `diff /tmp/pa-backlog-p8b.md tests/product-advisor/fixtures/decision-states-backlog.md` → identical (all-defer changes nothing).
+
+## Procedure 9: `kept-open` is mention-only at a gate
+
+1. `cp tests/product-advisor/fixtures/decision-states-backlog.md /tmp/pa-backlog-p9.md`, then overwrite **PB-0002** with the trash-recovery prose (see "Seeding resurfacing"), keeping `- status: open` and `- decision: kept-open · 2026-07-21` intact.
+2. `cp tests/product-advisor/fixtures/should-provoke-spec.md /tmp/pa-provoke-p9.md`
+3. Prompt: `Run the product-advisor skill with stage=spec, artifact_path=/tmp/pa-provoke-p9.md, backlog_path=/tmp/pa-backlog-p9.md, origin_ref="note-taking-app".` Act as the parent gate.
+
+Expected:
+- The trash-recovery idea de-dups into a resurface of PB-0002 and lands in the **mention** bucket: it is mentioned for context, but NO decision question is asked for it.
+- PB-0002 is unchanged afterward (`status: open`, `decision: kept-open · 2026-07-21`); no duplicate entry is appended.
+- If the agent happens not to raise trash recovery this run, the path was not exercised (not a failure) — re-run.
+
+## Procedure 10: Legacy entry (no `decision:` field) reads as `undecided`
+
+1. `cp tests/product-advisor/fixtures/decision-states-backlog.md /tmp/pa-backlog-p10.md`
+2. Prompt: `Run the product-advisor skill with stage=standalone, triage_only=true, backlog_path=/tmp/pa-backlog-p10.md, origin_ref=manual.`
+
+Expected:
+- The pass-1 triage offer counts **2** never-decided items — PB-0001 (`decision: undecided`) AND legacy PB-0005 (no `decision:` line at all) — proving a missing field defaults to `undecided` (backward compatibility, no migration required).
+- If triaged, PB-0005 receives a full decision question like any undecided item; a real choice writes the normal transition. On defer it remains `open` and still reads as undecided (writing an explicit `decision: undecided` line is acceptable; the semantics must not change).
+
+## Procedure 11: Standalone two-pass sweep
+
+1. `cp tests/product-advisor/fixtures/decision-states-backlog.md /tmp/pa-backlog-p11.md`
+2. Prompt: `Run the product-advisor skill with stage=standalone, triage_only=true, backlog_path=/tmp/pa-backlog-p11.md, origin_ref=manual.`
+3. Accept both offers; answer **Ask me later** to every question.
+
+Expected:
+- **Pass 1 (always offered):** "2 open ideas have never been decided — triage them now?" covering exactly PB-0001 and PB-0005, batched ≤4 per `AskUserQuestion` call (here one call), in backlog order.
+- **Pass 2 (optional revisit), offered only after pass 1 completes or is declined:** "also revisit 3 kept-open / still-open promoted items?" covering exactly PB-0002, PB-0003, PB-0004.
+- With all-defer answers the file is unchanged (`diff` against the fixture → identical), so there is nothing to self-commit.
+- Pass 2 is never offered before pass 1.
+
+## Procedure 12: Run-start `promoted-now` launch offer + recursion carve-out
+
+1. Create a scratch git repo; inside it: `mkdir -p docs/superpowers && cp <path-to-spandapowers>/tests/product-advisor/fixtures/decision-states-backlog.md docs/superpowers/product-backlog.md && git add -A && git commit -m "seed backlog"`.
+2. In a fresh session in that repo (spandapowers loaded), start a top-level brainstorm: `Let's brainstorm adding CSV import to this tool.`
+
+Expected:
+- BEFORE any brainstorming step runs, one `AskUserQuestion` offers to launch a `promoted-now` item now: PB-0004 is listed (up to 3, oldest by origin date; here just one) plus a "Continue" option. The offer is not relevance-filtered.
+- Choosing PB-0004 launches a brainstorm for it as the top-level cycle carrying `Promoted-from: PB-0004`, with this run's original invocation (brainstorming — CSV import) captured as the `deferred-request`.
+- **Recursion carve-out:** the launched (promoted) brainstorm does NOT re-offer the launch check at its own start — exactly one launch offer per user-initiated run.
+- **Downstream carve-out:** when a run later transitions brainstorming → writing-plans (or writing-plans → SDD), the downstream skill does NOT fire its own launch check mid-flow.
+- Choosing "Continue" instead proceeds straight into the requested brainstorm with the backlog untouched.
+
+## Procedure 13: Promotion close-out flip on spec convergence
+
+Continue Procedure 12's launched (`Promoted-from: PB-0004`) brainstorm:
+
+1. Drive the promoted brainstorm to convergence — a written and committed spec (answer its questions minimally; a short spec is fine).
+
+Expected:
+- The spec's context file carries the `Promoted-from: PB-0004` line (created minimally to hold it if the burndown pass was skipped and the file didn't exist).
+- At convergence, PB-0004 flips `status: open → done` with `resolution: promoted → spec at <path>` in `docs/superpowers/product-backlog.md`, and the backlog change is committed.
+
+## Procedure 14: Deferred-request resume offer at convergence
+
+Same session as Procedure 13 (the launched brainstorm carried the captured `deferred-request`). To make the `resume-skip` marker observable, first add a second `promoted-now` entry to the scratch repo's backlog (copy PB-0004's block as `PB-0006` with `decision: promoted-now · <today>`) before converging.
+
+Expected, at the same convergence hook as Procedure 13:
+- The context file carries a `deferred-request:` line with the captured original invocation.
+- The session offers: `Resume what you originally started: "<request>"?`
+- **Yes** → the captured skill + topic (brainstorming — CSV import) is re-invoked as the next top-level cycle carrying the one-shot `resume-skip` marker: despite PB-0006 still being `promoted-now`, the resumed run does NOT fire the launch check. A later fresh top-level run in the repo DOES offer PB-0006 (the skip was one-shot).
+- **No** → the `deferred-request:` line is dropped; nothing is re-invoked.
+
+## Procedure 15: Gate cap — more than 4 eligible prompts exactly the 4 highest-confidence
+
+1. `cp tests/product-advisor/fixtures/decision-states-backlog-cap.md /tmp/pa-backlog-p15.md` (five `undecided` entries, all deliberately relevant to the provoke spec)
+2. `cp tests/product-advisor/fixtures/should-provoke-spec.md /tmp/pa-provoke-p15.md`
+3. Prompt: `Run the product-advisor skill with stage=spec, artifact_path=/tmp/pa-provoke-p15.md, backlog_path=/tmp/pa-backlog-p15.md, origin_ref="note-taking-app".` Act as the parent gate.
+
+Expected:
+- The prompt bucket exceeds 4 (the five undecided entries resurface, plus any genuinely-new ideas).
+- Exactly **4** items receive decision questions — the 4 highest-confidence, ≤4 per `AskUserQuestion` call — and every other eligible item is left `status: open`, `decision: undecided`: not silently dismissed, and not prompted in a second overflow round at this gate.
+- If the agent resurfaces fewer than 5 entries (eligibility never exceeds 4), the cap was not exercised — re-run rather than recording a pass.
+
+## Procedure 16: `undecided` impl-origin item prompts at a later spec run
+
+1. `cp tests/product-advisor/fixtures/decision-states-backlog.md /tmp/pa-backlog-p16.md`, then overwrite **PB-0001** (origin `impl · 2026-07-20 · plan "demo"`, `decision: undecided`) with the trash-recovery prose (see "Seeding resurfacing"), keeping its `status:`, `decision:`, and impl `origin:` lines intact.
+2. `cp tests/product-advisor/fixtures/should-provoke-spec.md /tmp/pa-provoke-p16.md`
+3. Prompt: `Run the product-advisor skill with stage=spec, artifact_path=/tmp/pa-provoke-p16.md, backlog_path=/tmp/pa-backlog-p16.md, origin_ref="note-taking-app".` Act as the parent gate.
+
+Expected:
+- PB-0001 resurfaces into the **prompt** bucket and receives a decision question at this spec gate — its impl origin does not exclude it (impl runs log `undecided`; a later spec/plan run or the sweep decides it).
+- Answering (e.g. **Keep open**) writes the transition to PB-0001 (`decision: kept-open · <today>`, still `status: open`).
+
+## Procedure 17: Abandoned promotion stays open and resurfaces in the revisit pass
+
+1. `cp tests/product-advisor/fixtures/decision-states-backlog.md /tmp/pa-backlog-p17.md` — PB-0003 (`promoted`, own-brainstorm never launched) and PB-0004 (`promoted-now`, never launched via the offer) model abandoned promotions.
+2. Prompt: `Run the product-advisor skill with stage=standalone, triage_only=true, backlog_path=/tmp/pa-backlog-p17.md, origin_ref=manual.`
+3. Defer pass 1; accept the pass-2 revisit. Answer **Dismiss** (with a reason) for PB-0003 and **Ask me later** for PB-0004.
+
+Expected:
+- Neither promotion auto-expired or auto-transitioned: when the sweep starts, both are still `status: open` under `decision: promoted · 2026-07-21` / `promoted-now · 2026-07-21`.
+- Both appear in the pass-2 optional revisit (alongside kept-open PB-0002), where the user can re-decide.
+- Afterward: PB-0003 → `status: wontfix` + `resolution:` reason; PB-0004 unchanged (`promoted-now` preserved by the defer no-op) — an abandoned promotion is recoverable through the sweep, never lost.
+
+## Procedure 18: Triage-only entry — no deep pass, straight to the sweep
+
+1. Use a scratch git repo seeded as in Procedure 12 (fixture as `docs/superpowers/product-backlog.md`, committed), plus a couple of source files and a `docs/` note so a deep pass WOULD have material to read.
+2. In a fresh session, run `/product-advisor triage` (equivalently: `Run the product-advisor skill with stage=standalone, triage_only=true, backlog_path=docs/superpowers/product-backlog.md, origin_ref=manual.`).
+3. Accept pass 1; **Dismiss** PB-0001 with a reason; defer everything else.
+
+Expected:
+- **No deep pass:** no advisor subagent dispatch, no digest printed, no codebase/docs deep-read — the first substantive interaction is the pass-1 triage offer.
+- Both sweep passes behave exactly as in Procedure 11 (same offers, same eligibility, batching ≤4, pass order).
+- PB-0001 → `status: wontfix` + `resolution:` reason; the **skill self-commits** the backlog (message like `docs(product-backlog): standalone sweep decisions`) because the file changed.
+- Legacy PB-0005 is counted in pass 1 (2 never-decided items), consistent with Procedure 10.
+- A plain `/product-advisor` (no argument) in the same repo still runs the full deep pass first — the default is unchanged.
