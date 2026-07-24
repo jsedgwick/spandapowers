@@ -26,6 +26,7 @@
 - `skills/writing-plans/SKILL.md` — run-start launch check + capture; drive the decision question sets at the Execution Handoff.
 - `skills/subagent-driven-development/SKILL.md` — run-start launch check + capture.
 - `RELEASE-NOTES.md` — add an entry describing the self-actuating backlog.
+- `docs/superpowers/specs/2026-07-24-product-advisor-design.md` — intentionally left as a point-in-time historical record; the only edit is a one-line pointer at its top to the self-actuating-backlog spec (Task 4 Step 1b). No body rewrites.
 
 **Create:**
 - `tests/product-advisor/fixtures/decision-states-backlog.md` — a backlog with entries in each `decision:` state (`undecided`, `kept-open`, `promoted`, `promoted-now`) plus a legacy entry with no `decision:` field.
@@ -147,7 +148,7 @@ git commit -m "feat(self-actuating-backlog): add decision-question-sets referenc
 
 - [ ] **Step 1: Extend the standalone surfacing to include the sweep**
 
-In the Surface step's standalone row (and/or a `## Standalone sweep` subsection), add the two-pass sweep the skill self-drives after the deep-pass digest:
+In the Surface step's standalone row, add a `### Standalone sweep (self-driven)` H3 subsection (nested under the Surface/standalone section) with the two-pass sweep the skill self-drives after the deep-pass digest:
 
 ```markdown
 ### Standalone sweep (self-driven)
@@ -188,6 +189,7 @@ git commit -m "feat(self-actuating-backlog): add standalone two-pass triage swee
 
 **Files:**
 - Modify: `skills/product-advisor/SKILL.md`
+- Modify: `docs/superpowers/specs/2026-07-24-product-advisor-design.md` (one-line supersession pointer only — see Step 1b)
 
 - [ ] **Step 1: Amend the statements the spec supersedes**
 
@@ -195,20 +197,34 @@ Per spec § "Surfaces that change" / "Relationship to the product-advisor spec",
 1. Standalone is no longer "print-only digest, no gate" — it now additionally self-drives the sweep. Update the standalone surfacing line to reference the sweep.
 2. The gate treatment of `own-spec`/`backlog` items ("logged open and mentioned — not folded, not auto-dismissed") is superseded by the four-option decision prompt.
 3. The "non-response leaves an item silently `open`" lifecycle wording is superseded by the explicit decision prompt (an item stays `undecided`, decided later).
+4. The transition-ownership split: the skill currently claims transitions are "performed by the **parent skill** (which owns the gate), never by this skill or the agent" (~line 55) and "the parent applies post-gate status transitions" (Guarantees, ~line 100). After Task 3's self-driven standalone sweep these contradict the skill's own new behavior. Update both lines to: transitions are **parent-owned at spec/plan gates and self-driven by the skill at standalone** (the agent still never writes the backlog).
 Keep edits surgical; do not rewrite unrelated tuned prose.
+
+- [ ] **Step 1b: Old product-advisor spec — historical-record pointer**
+
+The older `docs/superpowers/specs/2026-07-24-product-advisor-design.md` is intentionally left as a point-in-time historical record — do NOT rewrite its body. Add a single one-line pointer at its top: superseded-in-part by `docs/superpowers/specs/2026-07-24-self-actuating-backlog-design.md` (decision lifecycle / standalone sweep / transition ownership).
 
 - [ ] **Step 2: Verify**
 
-Run: `grep -n "sweep\|four-option\|undecided" skills/product-advisor/SKILL.md`
-Expected: the standalone line references the sweep; the own-spec/backlog and non-response lines reflect the decision prompt.
+Run: `grep -c "not folded, not auto-dismissed" skills/product-advisor/SKILL.md`
+Expected: `0` (the superseded gate-treatment phrasing is gone).
+
+Run: `grep -c "no gate" skills/product-advisor/SKILL.md`
+Expected: `0`, or a stated residual you have read and confirmed does not claim standalone has no interaction (the sweep exists now).
 
 Run: `grep -c "print-only" skills/product-advisor/SKILL.md`
 Expected: any remaining "print-only" refers to the digest content, not "print-only, no gate/no sweep" — confirm by reading the matches.
 
+Run: `grep -n "never by this skill" skills/product-advisor/SKILL.md`
+Expected: no remaining **unqualified** claim that transitions are never performed by this skill — any match must carry the spec/plan-vs-standalone qualification from Step 1 item 4.
+
+Run: `grep -n "superseded-in-part\|self-actuating-backlog-design" docs/superpowers/specs/2026-07-24-product-advisor-design.md`
+Expected: the one-line pointer from Step 1b is present at the top.
+
 - [ ] **Step 3: Commit**
 
 ```bash
-git add skills/product-advisor/SKILL.md
+git add skills/product-advisor/SKILL.md docs/superpowers/specs/2026-07-24-product-advisor-design.md
 git commit -m "feat(self-actuating-backlog): reconcile superseded standalone/gate statements"
 ```
 
@@ -238,23 +254,39 @@ by origin date) plus a "Continue" option in one `AskUserQuestion` call. On a
 pick, invoke `brainstorming` for that item as the top-level cycle, passing its
 `PB-NNNN` **and** capturing *this* run's own original invocation (skill +
 one-line topic) to pass as the `deferred-request` — so launching a promoted item
-never silently drops the user's original request. On "Continue," proceed. A run
-launched via this path (carrying a `Promoted-from: PB-NNNN`) SKIPS this check
-entirely (recursion carve-out). Full detail: spec § "Own-brainstorm → now"
-mechanics.
+never silently drops the user's original request. On "Continue," proceed.
+
+**Top-level detection.** The check fires ONLY on a user-initiated top-level run.
+SKIP it entirely when any of the three suppression signals (passed as invocation
+parameters) is present: (a) this skill was invoked as a downstream
+transition/sub-step of another Superpowers skill (e.g. brainstorming→writing-plans,
+writing-plans→SDD); (b) the run carries a `Promoted-from: PB-NNNN` (recursion
+carve-out); (c) the run carries a one-shot `resume-skip` marker. See spec
+§ "When the launch check runs (top-level detection)".
+
+This check is INDEPENDENT of `advisor_skip` — it is user-invited follow-through
+on an earlier "brainstorm now" choice, not an advisory prompt, so `advisor_skip`
+does not suppress it. Full detail: spec § "Own-brainstorm → now" mechanics.
 ```
 
 - [ ] **Step 3: Drive the decision question sets at the User Review Gate**
 
-In the "User reviews written spec" step / the "User Review Gate" prose section, replace the current ad-hoc fold-in presentation with driving the decision question sets over the advisor's eligibility list (per product-advisor § "Decision question sets"), applying each choice's transition, performing fold-in edits, and committing the backlog. Keep it a pointer: "drive one decision question per eligible item per spec § 'The decision question sets'; apply transitions; then commit the backlog if dirty."
+The ad-hoc fold-in presentation lives in **two** places — amend both:
+
+1. **The "User Review Gate" prose section**: replace the current ad-hoc fold-in presentation with driving the decision question sets over the advisor's eligibility list (per product-advisor § "Decision question sets"), applying each choice's transition, performing fold-in edits, and committing the backlog. Keep it a pointer: "drive one decision question per eligible item per spec § 'The decision question sets'; apply transitions; then commit the backlog if dirty."
+2. **Checklist step 9** (the product-advisory step, ~line 48: "present the `fold-in` ones there as 'want to fold any of these into the spec before we plan?', and mention `own-spec`/`backlog` ones"): replace that presentation wording too — step 9 now **holds the eligibility list for the gate**; the gate (next step) drives the decision question sets. Keep the "do NOT add a second pause" sentence.
 
 - [ ] **Step 4: Add the promotion close-out + deferred-request write + resume offer**
 
-Add: when this brainstorm was launched carrying `Promoted-from: PB-NNNN`, write that line into the spec's context file; on this spec's convergence (written + committed), flip `PB-NNNN` `open → done` (`resolution: promoted → spec at <path>`). When a `deferred-request` was passed in, write it as a `deferred-request:` line in the context file and, at the same convergence hook, offer "Resume what you originally started: '<request>'?" — on yes re-invoke the captured skill+topic as the next top-level cycle (that resumed run SKIPS the run-start launch check once); on no, drop the line.
+Add: when this brainstorm was launched carrying `Promoted-from: PB-NNNN`, write that line into the spec's context file; on this spec's convergence (written + committed), flip `PB-NNNN` `open → done` (`resolution: promoted → spec at <path>`). When a `deferred-request` was passed in, write it as a `deferred-request:` line in the context file and, at the same convergence hook, offer "Resume what you originally started: '<request>'?" — on yes re-invoke the captured skill+topic as the next top-level cycle, **passing the one-shot `resume-skip` marker** on the re-invocation so the resumed run skips its own launch check once (the captured skill may be `brainstorming`, `writing-plans`, or SDD — all three honor the marker; spec § "Resuming the deferred request"); on no, drop the line.
+
+- [ ] **Step 4b (optional): Process Flow graph**
+
+Either add a run-start launch-check node to brainstorming's "## Process Flow" dot graph, or leave the graph as-is with a one-line note that it intentionally shows only the core flow. Pick one; do not leave the mismatch unacknowledged.
 
 - [ ] **Step 5: Verify**
 
-Run: `grep -n "Promoted-now launch check\|deferred-request\|Promoted-from\|Resume what you originally" skills/brainstorming/SKILL.md`
+Run: `grep -n "Promoted-now launch check\|deferred-request\|Promoted-from\|resume-skip\|Resume what you originally" skills/brainstorming/SKILL.md`
 Expected: all present.
 
 - [ ] **Step 6: Commit**
@@ -278,7 +310,9 @@ Expected: locate the preconditions, "## Product Advisory Pass", "## Execution Ha
 
 - [ ] **Step 2: Add the run-start launch check**
 
-Add the same run-start `promoted-now` launch-check precondition as brainstorming (Task 5 Step 2), adapted: on "brainstorm now," capture writing-plans' own original invocation (skill + topic) and pass it with `PB-NNNN` into the launched brainstorm; a run carrying `Promoted-from` skips the check.
+Add the same run-start `promoted-now` launch-check precondition as brainstorming (Task 5 Step 2), adapted: on "brainstorm now," capture writing-plans' own original invocation (skill + topic) and pass it with `PB-NNNN` into the launched brainstorm.
+
+**Top-level detection (spec § "When the launch check runs (top-level detection)").** The check fires ONLY on a user-initiated top-level run. Writing-plans' two operative suppression signals are: (a) invocation as a downstream transition of another Superpowers skill (the common case: brainstorming→writing-plans) and (b) the one-shot `resume-skip` marker — when the resume path re-invokes writing-plans as the captured original skill, the marker is set and the skill skips the launch check once. Note the `Promoted-from` carve-out is effectively inert here (the launch offer always invokes `brainstorming`, so writing-plans is never promoted-launched); honor it defensively but the real guards are (a) and (b). The check is INDEPENDENT of `advisor_skip` (user-invited follow-through, not an advisory prompt).
 
 - [ ] **Step 3: Drive the decision question sets at the Execution Handoff**
 
@@ -286,8 +320,8 @@ In the "## Product Advisory Pass" / "## Execution Handoff" flow, replace the ad-
 
 - [ ] **Step 4: Verify**
 
-Run: `grep -n "Promoted-now launch check\|decision question\|stage=plan" skills/writing-plans/SKILL.md`
-Expected: present.
+Run: `grep -n "Promoted-now launch check\|decision question\|resume-skip\|stage=plan" skills/writing-plans/SKILL.md`
+Expected: present (including the `resume-skip` marker handling).
 
 - [ ] **Step 5: Commit**
 
@@ -310,12 +344,14 @@ Expected: locate Pre-flight and the advisory/finishing sections. Read them.
 
 - [ ] **Step 2: Add the run-start launch check**
 
-Add the run-start `promoted-now` launch check to the Pre-flight (as a new numbered item, keeping the ordered list well-formed — mirror how the burndown/advisor skip items were inserted). On "brainstorm now," capture SDD's own original invocation and pass it with `PB-NNNN` into the launched brainstorm; a run carrying `Promoted-from` skips the check. SDD hosts the launch check only (no decision-gate — impl items are logged `undecided` and decided at a later spec/plan run or the sweep).
+Add the run-start `promoted-now` launch check to the Pre-flight (as a new numbered item, keeping the ordered list well-formed — mirror how the burndown/advisor skip items were inserted). On "brainstorm now," capture SDD's own original invocation and pass it with `PB-NNNN` into the launched brainstorm. SDD hosts the launch check only (no decision-gate — impl items are logged `undecided` and decided at a later spec/plan run or the sweep).
+
+**Top-level detection (spec § "When the launch check runs (top-level detection)").** The check fires ONLY on a user-initiated top-level run. SDD's two operative suppression signals are: (a) invocation as a downstream transition of another Superpowers skill (the common case: writing-plans→SDD) and (b) the one-shot `resume-skip` marker — when the resume path re-invokes SDD as the captured original skill, the marker is set and SDD skips the launch check once. Note the `Promoted-from` carve-out is effectively inert here (the launch offer always invokes `brainstorming`, so SDD is never promoted-launched); honor it defensively but the real guards are (a) and (b). The check is INDEPENDENT of `advisor_skip` (user-invited follow-through, not an advisory prompt).
 
 - [ ] **Step 3: Verify**
 
-Run: `grep -n "Promoted-now launch check\|promoted-now" skills/subagent-driven-development/SKILL.md`
-Expected: present.
+Run: `grep -n "Promoted-now launch check\|promoted-now\|resume-skip" skills/subagent-driven-development/SKILL.md`
+Expected: present (including the `resume-skip` marker handling).
 
 Run: `grep -cE "^[0-9]+\. " skills/subagent-driven-development/SKILL.md`
 Expected: record; confirm the Pre-flight ordered list is still sequential after insertion (read it).
@@ -397,7 +433,9 @@ Expected: `4` (PB-0005 legacy has none).
 
 - [ ] **Step 3: Add manual-verification procedures**
 
-Append procedures to `tests/product-advisor/MANUAL-VERIFICATION.md` (renumber the `grep -cE "^## Procedure "` count check if present). Add procedures for: (a) each gate decision choice → correct transition; (b) defer/"Ask me later" leaves `undecided` (gate) or is a no-op (sweep revisit of PB-0004 preserves `promoted-now`); (c) `kept-open` (PB-0002) mention-only, no re-prompt; (d) legacy PB-0005 treated as `undecided`; (e) the standalone two-pass sweep (pass 1 all undecided, pass 2 optional revisit); (f) run-start `promoted-now` launch offer + recursion carve-out; (g) promotion close-out flip on spec convergence; (h) deferred-request resume offer at convergence.
+Append procedures to `tests/product-advisor/MANUAL-VERIFICATION.md` (renumber the `grep -cE "^## Procedure "` count check if present). Add procedures for: (a) each gate decision choice → correct transition; (b) defer/"Ask me later" leaves `undecided` (gate) or is a no-op (sweep revisit of PB-0004 preserves `promoted-now`); (c) `kept-open` (PB-0002) mention-only, no re-prompt; (d) legacy PB-0005 treated as `undecided`; (e) the standalone two-pass sweep (pass 1 all undecided, pass 2 optional revisit); (f) run-start `promoted-now` launch offer + recursion carve-out; (g) promotion close-out flip on spec convergence; (h) deferred-request resume offer at convergence; (i) gate cap: with 5+ eligible items at one gate, exactly the 4 highest-confidence are prompted and the rest stay `undecided`; (j) an `undecided` impl-origin item (PB-0001) DOES prompt when relevant at a later spec run; (k) an abandoned promotion (a `promoted`/`promoted-now` item never launched, or launched outside the offer) stays `open` under its `promoted`/`promoted-now` decision and resurfaces in the sweep's optional revisit pass.
+
+Note: the `decision-states-backlog.md` fixture has only one `undecided`+legacy pair — procedure (i) may need a 5+-eligible fixture variant (e.g. `decision-states-backlog-cap.md` with 5 `undecided` entries) to exercise the cap; create it if so and include it in the commit.
 
 - [ ] **Step 4: Verify**
 
