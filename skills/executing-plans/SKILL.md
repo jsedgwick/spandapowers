@@ -36,6 +36,8 @@ After all tasks complete and verified:
 - **REQUIRED SUB-SKILL:** Use spandapowers:finishing-a-development-branch
 - Follow that skill to verify tests, present options, execute choice
 
+> **Product advisory:** this skill has no separate product-advisor pass. The impl-stage product advisory runs inside the `subagent-driven-development` run this skill delegates implementation to — it is not a gap here.
+
 ## When to Stop and Ask for Help
 
 **STOP executing immediately when:**
