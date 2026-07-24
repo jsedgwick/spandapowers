@@ -20,6 +20,8 @@ Assume they are a skilled developer, but know almost nothing about our toolset o
 
 **Burndown skip detection (precondition).** Before starting plan-writing, check whether the user has expressed an intent to skip the burndown review for this run (e.g., "skip the burndown for this one"). Treat ambiguous intent ("maybe skip it") as not skipping (conservative default). If a clear skip intent is detected, set `burndown_skip = true`; otherwise leave it unset. (Same wording is used in brainstorming and subagent-driven-development to keep the contract consistent across all three parent skills.)
 
+**Product-advisor skip detection (precondition).** Independently of `burndown_skip`, check whether the user intends to skip the product advisor this run (e.g., "skip the product advisor", "no product ideas this run"). Same detection discipline as `burndown_skip` (conservative default: ambiguous = do not skip). Set `advisor_skip = true` on a clear skip intent; the two flags are independent.
+
 ## Scope Check
 
 If the spec covers multiple independent subsystems, it should have been broken into sub-project specs during brainstorming. If it wasn't, suggest breaking this into separate plans — one per subsystem. Each plan should produce working, testable software on its own.
@@ -145,6 +147,16 @@ After the inline self-review passes, and before the Execution Handoff:
 If `burndown_skip` is true (re-check intent here; last-write wins): skip this section.
 
 Otherwise: invoke the `burndown-reviews` skill with `stage=plan`, `artifact_path=<plan file path>`, `predecessor=<spec file path>`, `fixer_model=fable`. Wait for the loop to terminate. The trajectory report is shown to the user as part of its return.
+
+## Product Advisory Pass
+
+After the Burndown Review Pass and before the Execution Handoff:
+
+If `advisor_skip` is true (re-check intent here; last-write wins): skip this section.
+
+Otherwise: invoke the `product-advisor` skill with `stage=plan`, `artifact_path=<plan file path>`, `backlog_path=docs/superpowers/product-backlog.md`, `origin_ref=<plan name>`. writing-plans has **no separate plan-review gate** — its natural pre-execution pause is the Execution Handoff ("Which approach?"). Present any `fold-in` suggestions **as part of that Execution Handoff message, before the execution-choice question** ("want to fold any of these into the plan before we execute?"); mention `own-spec`/`backlog` ones. This exchange *is* the plan's advisory gate — do not add a second pause.
+
+After the user responds (and before dispatching the chosen execution skill), apply the product-backlog lifecycle: accepted fold-ins `open → done` (resolution: folded into the plan) and apply the edit to the plan; explicitly dismissed ideas `open → wontfix` (resolution: the user's reason); everything else stays `open`. Then, only if the advisor actually ran and wrote to `docs/superpowers/product-backlog.md` (the file exists and is dirty), stage and commit it — with any accepted fold-in plan edits, or on its own: an append with no accepted fold-ins is still committed. On a `No suggestions.` run or when `advisor_skip` was set, nothing was written — skip the commit. All of this happens before dispatching the execution skill.
 
 ## Execution Handoff
 
