@@ -85,7 +85,7 @@ spec │ brainstorming ──► product-advisor skill ──► agent (Fable, l
      │                         "fold any of these N ideas in?"
      ├──────────────────────────────
 plan │ writing-plans ──► product-advisor skill ──► agent (Fable, light)
-     │                      └─ surfaces at EXISTING plan-review gate
+     │                      └─ surfaces at EXISTING Execution Handoff
      ├──────────────────────────────
 impl │ SDD ──► product-advisor skill ──► agent (Opus, DEEP)
      │                      └─ end-of-run DIGEST (no gate) + append to backlog
@@ -104,7 +104,7 @@ Blocking behavior tracks the cost of changing direction:
 | Stage | Depth | Model | Surfaces at | Rationale |
 |---|---|---|---|---|
 | spec | light | Fable | existing spec-review gate (fold-in offered) | redirect is cheap; no plan/code yet |
-| plan | light | Fable | existing plan-review gate (fold-in offered) | redirect still cheap; no code yet |
+| plan | light | Fable | existing Execution Handoff (fold-in offered) | redirect still cheap; no code yet |
 | impl | deep | Opus | end-of-run digest (backlog; no gate) | redirect is expensive → ideas become backlog |
 
 Light spec/plan passes are cheap and grounded in what's being touched; the single
@@ -342,7 +342,7 @@ Non-blocking: never edits the artifact, never gates convergence.
 | Stage | Surfacing |
 |---|---|
 | spec | Returned to `brainstorming`, presented at its existing spec-review gate: "the advisor surfaced N product ideas; `fold-in` ones I can add to the spec now; all are logged `open` in the backlog." User chooses per-idea; accepted fold-ins are applied to the spec by the parent and re-committed. After the gate resolves, the **parent** updates the backlog per the lifecycle: accepted fold-ins `open → done` (resolution line noting they were folded into the spec); explicitly dismissed ideas `open → wontfix` (with the user's reason); everything else stays `open` — no transition. `own-spec`- and `backlog`-scoped ideas are mentioned at the gate and left `open` (not folded in, not auto-dismissed). |
-| plan | Same pattern at `writing-plans`' plan-review gate, including the parent's post-gate backlog transitions. |
+| plan | Same pattern at `writing-plans`' Execution Handoff (it has no separate plan-review gate; the Handoff's user exchange is the advisory gate), including the parent's post-exchange backlog transitions. |
 | impl | **End-of-run digest** — no gate. Markdown summary with full value + suggestion prose, printed after impl (print-only — never written to a file). All logged `open` regardless of scope-hint (no fold-in path at impl). User acts next cycle. |
 | standalone | **On-demand digest** — same shape as impl (print-only, no gate, all logged `open`), but user-triggered over the whole `docs/` tree + codebase rather than a diff. The skill commits the backlog append **itself**, since no parent owns the invocation. |
 
@@ -383,10 +383,12 @@ Strictly additive — no logic changes to existing flow. ~4–6 lines per parent
   backlog append (together with any accepted fold-in edits, or on its own if
   no fold-in was accepted).
 - **`writing-plans/SKILL.md`** — after the "Burndown Review Pass" (≈ line 147),
-  before the plan-review gate: invoke with `stage=plan`, `artifact_path=<plan
-  path>`, backlog path, `origin_ref=<plan name>`. Surface `fold-in` at the
-  plan-review gate. After the gate resolves, stage and commit the backlog
-  append — even when no fold-in edit occurred.
+  before the Execution Handoff: invoke with `stage=plan`, `artifact_path=<plan
+  path>`, backlog path, `origin_ref=<plan name>`. writing-plans has no separate
+  plan-review gate; surface `fold-in` as part of the Execution Handoff message
+  (before the execution-choice question) — that exchange is the advisory gate.
+  After the user responds, stage and commit the backlog append — even when no
+  fold-in edit occurred — before dispatching the execution skill.
 - **`subagent-driven-development/SKILL.md`** — after the "Burndown Review Pass"
   (≈ line 284), before `finishing-a-development-branch`: invoke with `stage=impl`,
   `artifact_path=<repo root>` (always the repo root at impl, matching the

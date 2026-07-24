@@ -262,7 +262,7 @@ These post-gate transitions are performed by the **parent skill** (which owns th
 The skill writes the backlog and, except at standalone, never commits — a parent owns the commit. Every stage has a named committer:
 
 - **spec** — `brainstorming` stages and commits the backlog append after its user-review (spec-review) gate resolves (together with any accepted fold-in edits, or on its own if none accepted).
-- **plan** — `writing-plans` does the same after its plan-review gate.
+- **plan** — `writing-plans` does the same as part of its Execution Handoff (writing-plans has no separate plan-review gate; the Handoff's user exchange is its natural pre-execution pause and serves as the advisory gate).
 - **impl** — SDD commits the backlog append **before** invoking `finishing-a-development-branch`, so the tree is clean entering finishing. (The impl digest is print-only, so the append is the only advisor artifact to commit.)
 - **standalone** — no parent exists, so **the skill commits the backlog append itself** after writing it (`git add docs/superpowers/product-backlog.md && git commit -m "docs(product-backlog): capture standalone product ideas"`), only if the file changed.
 
@@ -396,9 +396,9 @@ After the Burndown Review Pass and before the Execution Handoff:
 
 If `advisor_skip` is true (re-check intent here; last-write wins): skip this section.
 
-Otherwise: invoke the `product-advisor` skill with `stage=plan`, `artifact_path=<plan file path>`, `backlog_path=docs/superpowers/product-backlog.md`, `origin_ref=<plan name>`. Present any `fold-in` suggestions at the plan-review gate ("want to fold any of these into the plan before we execute?"); mention `own-spec`/`backlog` ones. Do not add a second pause.
+Otherwise: invoke the `product-advisor` skill with `stage=plan`, `artifact_path=<plan file path>`, `backlog_path=docs/superpowers/product-backlog.md`, `origin_ref=<plan name>`. writing-plans has **no separate plan-review gate** — its natural pre-execution pause is the Execution Handoff ("Which approach?"). Present any `fold-in` suggestions **as part of that Execution Handoff message, before the execution-choice question** ("want to fold any of these into the plan before we execute?"); mention `own-spec`/`backlog` ones. This exchange *is* the plan's advisory gate — do not add a second pause.
 
-After the plan-review gate resolves, apply the product-backlog lifecycle: accepted fold-ins `open → done` (resolution: folded into the plan) and apply the edit to the plan; explicitly dismissed ideas `open → wontfix` (resolution: the user's reason); everything else stays `open`. Then, only if the advisor actually ran and wrote to `docs/superpowers/product-backlog.md` (the file exists and is dirty), stage and commit it — with any accepted fold-in plan edits, or on its own: an append with no accepted fold-ins is still committed. On a `No suggestions.` run or when `advisor_skip` was set, nothing was written — skip the commit.
+After the user responds (and before dispatching the chosen execution skill), apply the product-backlog lifecycle: accepted fold-ins `open → done` (resolution: folded into the plan) and apply the edit to the plan; explicitly dismissed ideas `open → wontfix` (resolution: the user's reason); everything else stays `open`. Then, only if the advisor actually ran and wrote to `docs/superpowers/product-backlog.md` (the file exists and is dirty), stage and commit it — with any accepted fold-in plan edits, or on its own: an append with no accepted fold-ins is still committed. On a `No suggestions.` run or when `advisor_skip` was set, nothing was written — skip the commit. All of this happens before dispatching the execution skill.
 ```
 
 - [ ] **Step 4: Verify the file is well-formed**
@@ -540,13 +540,9 @@ description: "Run the product advisor: an on-demand deep pass over the whole doc
 
 Invoke the `spandapowers:product-advisor` skill with `stage=standalone`, `artifact_path=<repo root>`, `backlog_path=docs/superpowers/product-backlog.md`, and `origin_ref=manual`.
 
-This is a user-triggered **standalone** run:
-- Do a **deep pass** over the whole `docs/` tree and codebase (not a diff).
-- Surface product/functional ideas as a **print-only digest** — no gate, no file other than the backlog.
-- Log every idea to `docs/superpowers/product-backlog.md` as `status: open` (created if it does not exist).
-- **Commit the backlog append yourself** (no parent skill owns this run), only if the file changed.
+This is a user-triggered **standalone** run. The skill handles everything — this command just invokes it. For reference, the standalone run: does a **deep pass** over the whole `docs/` tree and codebase (not a diff); surfaces product/functional ideas as a **print-only digest** (no gate, no file other than the backlog); logs every idea to `docs/superpowers/product-backlog.md` as `status: open` (created if absent); and — since no parent owns this run — **the skill commits its own backlog append** (only if the file changed). Do not add separate commit logic here.
 
-Never emit implementation tweaks — those belong to the burndown reviewers. If nothing product-worthy surfaces, say so plainly.
+The skill never emits implementation tweaks (those belong to the burndown reviewers); if nothing product-worthy surfaces, it says so plainly.
 ```
 
 - [ ] **Step 2: Verify the file is well-formed**
