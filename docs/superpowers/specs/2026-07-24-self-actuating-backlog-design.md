@@ -333,9 +333,9 @@ the offer simply never fires — no orphaned prompt.
 
 ## Surfaces that change
 
-The `product-advisor` **agent is unchanged**. Four host-side surfaces change
-(plus the standalone command, whose invocation is unchanged — the sweep
-behavior lives in the skill):
+The `product-advisor` **agent is unchanged**. Four host-side surfaces change,
+plus the standalone command (which gains a `triage` argument for the triage-only
+entry — the sweep behavior itself lives in the skill):
 
 - **`skills/product-advisor/SKILL.md`** — parse/write the `decision:` field
   (missing = `undecided`); persist new items `decision: undecided`; return to the
@@ -368,7 +368,9 @@ behavior lives in the skill):
   relevance-filtered); when the user picks "brainstorm now," capture the
   original invocation and pass it, with `PB-NNNN`, into the launched
   brainstorm. No decision-prompt flow.
-- **`commands/product-advisor.md`** (standalone) — unchanged invocation; the sweep
+- **`commands/product-advisor.md`** (standalone) — gains a `triage` argument
+  (`/product-advisor triage` → `stage=standalone, triage_only=true`), the
+  triage-only entry that skips the deep pass and runs only the sweep; the sweep
   behavior lives in the skill.
 
 Apart from the decision prompts replacing the ad-hoc fold-in-offer presentation
@@ -454,8 +456,10 @@ interactive `AskUserQuestion`, not CI-automatable):
 
 ## Non-goals
 
-- **Not a standalone triage UI/command.** Decisions ride existing pauses and the
-  standalone sweep; no separate `/backlog` command or TUI.
+- **No separate triage UI or new command surface.** Decisions ride existing
+  pauses and the standalone sweep; no `/backlog` command, no TUI. The triage-only
+  entry is a `triage` **argument on the existing `/product-advisor` command**
+  reusing the existing sweep — not a new surface.
 - **Not automatic backlog nagging.** No age-based or time-based force-surfacing;
   relevance + the user-triggered sweep are the only prompt triggers.
 - **Not a change to the advisor agent.** The agent stays read-only; relevance and
