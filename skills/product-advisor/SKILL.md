@@ -62,6 +62,30 @@ Status: open | done | wontfix. Do not delete entries — set status instead.
 
 These post-gate transitions are performed by the **parent skill** (which owns the gate), never by this skill or the agent. Re-pitch prevention comes from `wontfix`/`done` entries being seen in de-dup (step 4) and `wontfix` entries appearing in the agent's `open_backlog` digest.
 
+## Decision question sets
+
+At a spec/plan gate, the parent drives one `AskUserQuestion` decision per
+eligible item. Option set by `scope-hint`:
+
+- `fold-in`-scoped: `[Fold in now] [Give it its own brainstorm] [Keep open] [Dismiss]`
+  (defer = the per-question "Other"/`later` response; the question text signposts it).
+- `own-spec`/`backlog`-scoped: `[Give it its own brainstorm] [Keep open] [Dismiss] [Ask me later]`.
+
+Choice → effect (authoritative table: spec § "The decision question sets"):
+`Fold in now` → `status: done` + apply fold-in edit; `Own brainstorm` → ask
+"now/later" → `promoted-now`/`promoted`; `Keep open` → `kept-open` (mute, goes
+quiet); `Dismiss` → `wontfix` + reason; **`Ask me later`/defer → no-op on the
+item's existing `decision:`** (gate items stay `undecided` and re-fire; sweep
+revisit items keep their value). Any "Other"/non-committal answer = defer;
+cancelling a whole `AskUserQuestion` call defers all its items. Cap: ≤4 items
+per call; at a gate, if >4 eligible, prompt the 4 highest-confidence and leave
+the rest `undecided`.
+
+**Eligibility** (which items get a decision prompt): new-after-de-dup items, and
+`undecided` items the agent resurfaced this run. `kept-open`/`promoted`/
+`promoted-now` resurfaced items are **mentioned, not prompted**. See spec
+§ "The prompt-eligibility rule".
+
 ## Loop / sequence
 
 1. **Announce:** "Running product-advisor on the {stage} artifact."
@@ -86,7 +110,7 @@ These post-gate transitions are performed by the **parent skill** (which owns th
 5. **Persist.** Append **all** genuinely-new ideas (including `fold-in`-scoped ones) to `backlog_path`, each with: a fresh `PB-NNNN`; `status: open`; the agent's `summary` copied **verbatim** as both the entry heading title and the `summary:` line; an `origin:` stamp of `{stage} · {current_date} · {kind} "{origin_ref}"` — where `{kind}` is determined by stage: `spec` at spec stage, `plan` at plan stage, and `plan` at impl (SDD always executes a plan); the skill composes the kind word and quotes around the bare `origin_ref` (e.g., `spec · 2026-07-24 · spec "some-feature"`). **Exception — `standalone`:** `origin_ref` is the literal `manual` (not an artifact name), so the stamp is the bare `standalone · {current_date} · manual` with no kind word or quotes. Also append the full `value`/`suggestion` prose. Each new entry is written `decision: undecided` (the spec/plan gate decides it in the same run, subject to the 4-item cap; impl leaves it `undecided`; standalone may decide it via the sweep). The skill writes the file; the agent never touches it. This skill makes **no commit** at spec/plan/impl — the parent commits the append (see Parent commit ownership); at standalone, where no parent exists, the skill commits its own append.
 
 6. **Surface** (stage-dependent). Order suggestions by `confidence` (high → med → low); show the confidence as a tag on each. Resurfaced ideas carry the fresh `scope-hint`/`confidence` the agent emitted, so they classify and sort like new ones.
-   - **spec / plan** — return the suggestions to the parent for presentation at its existing review gate: "the advisor surfaced N product ideas; the `fold-in` ones I can add to the {spec|plan} now; all are logged `open` in the backlog." `own-spec`/`backlog` ideas are mentioned, not folded.
+   - **spec / plan** — return the suggestions to the parent for presentation at its existing review gate: "the advisor surfaced N product ideas; the `fold-in` ones I can add to the {spec|plan} now; all are logged `open` in the backlog." The return includes an **eligibility list** partitioned into a *prompt* bucket (genuinely-new items + `undecided` items resurfaced this run) and a *mention* bucket (resurfaced `kept-open`/`promoted`/`promoted-now` items — surfaced for context, no decision question); the parent drives one decision question per prompt-bucket item at its gate (§ "Decision question sets"; spec § "The prompt-eligibility rule").
    - **impl** — return an **end-of-run digest**: a markdown summary with each idea's full `value`/`suggestion` prose. **Print-only — never written to a file.** No gate. Every impl idea is logged `open` regardless of `scope-hint`.
    - **standalone** — same as impl: a **print-only** on-demand digest, no gate, every idea logged `open`. The difference is the trigger (user-invoked) and the scope (whole `docs/` + codebase, not a diff).
 
