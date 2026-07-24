@@ -27,6 +27,7 @@
 - `skills/subagent-driven-development/SKILL.md` — run-start launch check + capture.
 - `RELEASE-NOTES.md` — add an entry describing the self-actuating backlog.
 - `docs/superpowers/specs/2026-07-24-product-advisor-design.md` — intentionally left as a point-in-time historical record; the only edit is a one-line pointer at its top to the self-actuating-backlog spec (Task 4 Step 1b). No body rewrites.
+- `commands/product-advisor.md` — add the **triage-only** entry (a `triage` argument that skips the deep pass and runs only the standalone sweep — spec § "At the standalone sweep" / "Triage-only entry"). Task 3 Step 1c.
 
 **Create:**
 - `tests/product-advisor/fixtures/decision-states-backlog.md` — a backlog with entries in each `decision:` state (`undecided`, `kept-open`, `promoted`, `promoted-now`) plus a legacy entry with no `decision:` field.
@@ -34,7 +35,6 @@
 
 **Unchanged (by design):**
 - `agents/product-advisor.md` — the agent does not change (spec § "Locked-in decisions" #6). Do not touch it.
-- `commands/product-advisor.md` — invocation unchanged; sweep behavior lives in the skill.
 - `docs/superpowers/product-backlog.md` — no migration; existing entries (missing `decision:`) are read as `undecided` per backward-compat. Do not bulk-edit them.
 
 ---
@@ -178,6 +178,13 @@ Full detail: spec § "The decision question sets" / "At the standalone sweep".
 
 The skill's Loop step 3 currently ends (`skills/product-advisor/SKILL.md` ~"If the agent returns exactly `No suggestions.` → note … and return (no gate, no write)") — this early return fires at **every** stage, so at `standalone` a run whose deep pass yields nothing new would return before the sweep and never triage stale `undecided` items (defeating the catch-all exactly when the backlog has rotted). The spec requires the pass-1 triage offer to be "made at **every** standalone run" (§ "At the standalone sweep"). Amend that early return: at `stage=standalone`, "No suggestions." skips the digest but still **falls through to the Standalone sweep** (and its self-commit) before returning; the early "return (no gate, no write)" applies only to the spec/plan/impl stages.
 
+- [ ] **Step 1c: Add the triage-only entry (skill + command)**
+
+Fold-in (advisor idea #3, spec § "At the standalone sweep" / "Triage-only entry"): a **triage-only** entry that skips the expensive deep pass and runs only the sweep.
+
+1. In `skills/product-advisor/SKILL.md`, in the `### Standalone sweep (self-driven)` subsection, add a note: when invoked in **triage-only** mode (`stage=standalone`, `triage_only=true`), the skill skips the deep-pass dispatch (Loop step 3) and the digest, and enters directly at the two-pass sweep (then self-commits). All sweep rules (passes, eligibility, batching, self-commit) are identical — only the deep-pass/digest is skipped. A full standalone run still ends with the sweep as before.
+2. In `commands/product-advisor.md`, add a `triage` argument: document that `/product-advisor triage` (or a plain request like "triage the backlog") invokes the skill with `stage=standalone`, `triage_only=true` — straight to the sweep, no deep pass. Keep the existing full-pass invocation as the default (no argument). Do NOT rewrite the existing command body; append the triage option.
+
 - [ ] **Step 2: Verify**
 
 Run: `grep -n "Standalone sweep\|Always-offered triage\|Optional revisit\|sweep is exempt\|self-commit\|commits the backlog itself" skills/product-advisor/SKILL.md`
@@ -186,11 +193,14 @@ Expected: sweep passes present.
 Run: `grep -n "No suggestions.*standalone\|standalone.*sweep\|falls through to the" skills/product-advisor/SKILL.md`
 Expected: the step-3 early return is qualified so standalone falls through to the sweep even on "No suggestions."
 
+Run: `grep -c "triage_only\|triage-only" skills/product-advisor/SKILL.md && grep -c "triage" commands/product-advisor.md`
+Expected: both ≥1 (triage-only in the skill; `triage` argument in the command).
+
 - [ ] **Step 3: Commit**
 
 ```bash
-git add skills/product-advisor/SKILL.md
-git commit -m "feat(self-actuating-backlog): add standalone two-pass triage sweep"
+git add skills/product-advisor/SKILL.md commands/product-advisor.md
+git commit -m "feat(self-actuating-backlog): add standalone two-pass triage sweep + triage-only entry"
 ```
 
 ---
@@ -457,7 +467,7 @@ Expected: `4` (PB-0005 legacy has none).
 
 - [ ] **Step 3: Add manual-verification procedures**
 
-Append procedures to `tests/product-advisor/MANUAL-VERIFICATION.md` (renumber the `grep -cE "^## Procedure "` count check if present). Add procedures for: (a) each gate decision choice → correct transition; (b) defer/"Ask me later" leaves `undecided` (gate) or is a no-op (sweep revisit of PB-0004 preserves `promoted-now`); (c) `kept-open` (PB-0002) mention-only, no re-prompt; (d) legacy PB-0005 treated as `undecided`; (e) the standalone two-pass sweep (pass 1 all undecided, pass 2 optional revisit); (f) run-start `promoted-now` launch offer + recursion carve-out; (g) promotion close-out flip on spec convergence; (h) deferred-request resume offer at convergence; (i) gate cap: with 5+ eligible items at one gate, exactly the 4 highest-confidence are prompted and the rest stay `undecided`; (j) an `undecided` impl-origin item (PB-0001) DOES prompt when relevant at a later spec run; (k) an abandoned promotion (a `promoted`/`promoted-now` item never launched, or launched outside the offer) stays `open` under its `promoted`/`promoted-now` decision and resurfaces in the sweep's optional revisit pass.
+Append procedures to `tests/product-advisor/MANUAL-VERIFICATION.md` (renumber the `grep -cE "^## Procedure "` count check if present). Add procedures for: (a) each gate decision choice → correct transition; (b) defer/"Ask me later" leaves `undecided` (gate) or is a no-op (sweep revisit of PB-0004 preserves `promoted-now`); (c) `kept-open` (PB-0002) mention-only, no re-prompt; (d) legacy PB-0005 treated as `undecided`; (e) the standalone two-pass sweep (pass 1 all undecided, pass 2 optional revisit); (f) run-start `promoted-now` launch offer + recursion carve-out; (g) promotion close-out flip on spec convergence; (h) deferred-request resume offer at convergence; (i) gate cap: with 5+ eligible items at one gate, exactly the 4 highest-confidence are prompted and the rest stay `undecided`; (j) an `undecided` impl-origin item (PB-0001) DOES prompt when relevant at a later spec run; (k) an abandoned promotion (a `promoted`/`promoted-now` item never launched, or launched outside the offer) stays `open` under its `promoted`/`promoted-now` decision and resurfaces in the sweep's optional revisit pass; (l) **triage-only entry:** `/product-advisor triage` (or `stage=standalone, triage_only=true`) skips the deep pass and enters directly at the two-pass sweep, self-committing — no digest, no codebase deep-read.
 
 Note: the `decision-states-backlog.md` fixture has only one `undecided`+legacy pair — procedure (i) may need a 5+-eligible fixture variant (e.g. `decision-states-backlog-cap.md` with 5 `undecided` entries) to exercise the cap; create it if so and include it in the commit.
 
@@ -530,10 +540,13 @@ git commit -m "docs(self-actuating-backlog): add RELEASE-NOTES entry"
 Run: `for f in product-advisor brainstorming writing-plans subagent-driven-development; do echo "== $f =="; grep -c "promoted-now\|decision question\|Decision question\|launch check" skills/$f/SKILL.md; done`
 Expected: each ≥1.
 
-- [ ] **Step 2: The agent and command are untouched**
+- [ ] **Step 2: The agent is untouched (the command DOES change — triage entry)**
 
-Run: `git diff --name-only <diff_base> HEAD | grep -E "agents/product-advisor.md|commands/product-advisor.md" && echo "TOUCHED (should not be)" || echo "untouched (correct)"`
-Expected: `untouched (correct)`.
+Run: `git diff --name-only <diff_base> HEAD | grep -q "agents/product-advisor.md" && echo "AGENT TOUCHED (should not be)" || echo "agent untouched (correct)"`
+Expected: `agent untouched (correct)`.
+
+Run: `git diff --name-only <diff_base> HEAD | grep -q "commands/product-advisor.md" && echo "command changed (correct — triage entry)" || echo "command unchanged (MISSING triage entry)"`
+Expected: `command changed (correct — triage entry)`.
 
 - [ ] **Step 3: Backlog not bulk-migrated**
 

@@ -216,6 +216,19 @@ undecided item and pass 2 every to-revisit decided item — batched at up to 4
 questions per `AskUserQuestion` call, iterated across multiple calls, in
 backlog order.
 
+**Triage-only entry (decouple the sweep from the deep pass).** The sweep is the
+"nothing rots" catch-all, but a full standalone run runs the **expensive Opus
+deep pass** over the whole `docs/` tree + codebase first — so the cheap, frequent
+triage the feature wants to encourage is the costliest thing to invoke, and users
+will run it rarely. Provide a **triage-only entry** that skips the deep pass
+entirely and goes straight to the two-pass sweep (and its self-commit): a
+`/product-advisor triage` argument on the slash command (and an equivalent plain
+request, e.g. "triage the backlog"). Everything the sweep needs — the pass rules,
+eligibility, batching, and self-commit — is defined independently of the digest,
+so triage-only reuses it unchanged; it simply enters at the sweep instead of
+after the digest. The full deep-pass run still ends with the sweep as before; the
+triage-only entry is the lightweight door to the same room.
+
 ### Skip interaction
 
 If `advisor_skip` is set for a run, the whole advisory — including decision prompts

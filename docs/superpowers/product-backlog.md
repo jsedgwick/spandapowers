@@ -38,3 +38,11 @@ Status: open | done | wontfix. Do not delete entries — set status instead.
 - origin: spec · 2026-07-24 · spec "self-actuating-backlog"
 - value: The standalone sweep's revisit pass is pitched as what keeps "nothing rots forever" true, but it covers only `kept-open` and still-open promoted items — `wontfix` entries are permanently invisible except by hand-reading the markdown, and the advisor actively suppresses re-pitching them. Dismissal is a judgment made in one moment's context; a user whose product direction shifts months later ("actually, multi-user is now the whole point") has no way to rediscover the ideas they dismissed under the old direction, and the system is specifically engineered never to remind them. The guarantee has a carve-out exactly where memory is weakest.
 - suggestion: Add an opt-in third pass to the standalone sweep — offered only on explicit request or as a rarely-shown option ("also review N dismissed ideas?") — that walks `wontfix` entries with a two-option set: reopen (back to `open`/`undecided`) or leave dismissed. Because it lives solely inside the user-triggered sweep, it preserves the no-nagging principle completely; dismissed items still never surface in gates or resurfaces. Fine to ship the self-actuating-backlog spec without it.
+
+## PB-0006 — Triage-only standalone mode (sweep without the deep pass)
+- status: done
+- summary: Triage-only standalone mode (sweep without the deep pass)
+- origin: plan · 2026-07-24 · plan "self-actuating-backlog"
+- value: The standalone sweep — the "nothing rots" catch-all — is only reachable after the full Opus deep pass over the whole codebase and docs tree, the most expensive thing the advisor does. A user whose need is "I have a pile of undecided ideas, let me spend five minutes deciding them" can't do that without paying for a whole deep-dive they didn't ask for, so the frequent low-friction triage the feature wants to encourage is the costliest to invoke.
+- suggestion: Offer a lightweight triage-only entry (`/product-advisor triage`) that skips the deep pass and goes straight to the two-pass sweep + self-commit. The sweep logic, eligibility, batching, and self-commit are all defined independently of the digest, so it reuses them unchanged.
+- resolution: folded into plan docs/superpowers/plans/2026-07-24-self-actuating-backlog.md (2026-07-24) — Task 3 Step 1c.
