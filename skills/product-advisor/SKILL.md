@@ -98,7 +98,7 @@ the rest `undecided`.
    - This stage → model/depth mapping is the **single source of truth**; parents never pass `model`/`depth`.
    - Pass in the prompt: `stage`, `artifact_path`, `open_backlog`, `depth`, `current_date` (and at impl `diff_scope`; standalone passes none). Obtain `current_date` deterministically by running `date +%Y-%m-%d` via Bash (or use a date the parent passed) — never recall it. `origin_ref` stays with the skill (step 5), not the agent.
    - **Failure:** agent crash OR malformed output → retry once; a second consecutive failure → skip advisor for this stage with a one-line notice, and return. Never abort the parent.
-   - If the agent returns exactly `No suggestions.` → note "product-advisor: no suggestions" and return (no gate, no write).
+   - If the agent returns exactly `No suggestions.` → note "product-advisor: no suggestions". At `spec`/`plan`/`impl`, return (no gate, no write). At `standalone`, do NOT return early: skip the digest but still fall through to the Standalone sweep (§ "Standalone sweep (self-driven)") and its self-commit before returning — a run with nothing new must still offer to triage stale `undecided` items.
 
 4. **De-dup** (performed by the skill, never the agent — via exact `PB-NNNN` collisions and title-normalized `summary` matches; no fuzzy full-prose comparison). "Title-normalized": the key is the `summary` line; normalization = lowercase, trim, collapse internal whitespace, strip trailing punctuation; equality after that is a match.
    - `resurface PB-NNNN` → validate the ID is real and still `open`. A bad/stale reference (unknown ID, or the entry is `wontfix`/`done`) drops **only that one suggestion**; the rest proceed. (This is the authoritative rule — "skip advisor for this stage" is reserved for crash/malformed-output only.)
@@ -112,9 +112,36 @@ the rest `undecided`.
 6. **Surface** (stage-dependent). Order suggestions by `confidence` (high → med → low); show the confidence as a tag on each. Resurfaced ideas carry the fresh `scope-hint`/`confidence` the agent emitted, so they classify and sort like new ones.
    - **spec / plan** — return the suggestions to the parent for presentation at its existing review gate: "the advisor surfaced N product ideas; the `fold-in` ones I can add to the {spec|plan} now; all are logged `open` in the backlog." The return includes an **eligibility list** partitioned into a *prompt* bucket (genuinely-new items + `undecided` items resurfaced this run) and a *mention* bucket (resurfaced `kept-open`/`promoted`/`promoted-now` items — surfaced for context, no decision question); the parent drives one decision question per prompt-bucket item at its gate (§ "Decision question sets"; spec § "The prompt-eligibility rule").
    - **impl** — return an **end-of-run digest**: a markdown summary with each idea's full `value`/`suggestion` prose. **Print-only — never written to a file.** No gate. Every impl idea is logged `open` regardless of `scope-hint`.
-   - **standalone** — same as impl: a **print-only** on-demand digest, no gate, every idea logged `open`. The difference is the trigger (user-invoked) and the scope (whole `docs/` + codebase, not a diff).
+   - **standalone** — same as impl: a **print-only** on-demand digest, no gate, every idea logged `open`. The difference is the trigger (user-invoked) and the scope (whole `docs/` + codebase, not a diff). Standalone additionally self-drives the sweep after the digest — see § "Standalone sweep (self-driven)".
 
 7. **Return** a trajectory line: `product-advisor: {stage}, {n} new, {m} resurfaced`. The skill returns before the parent's gate, so it cannot know the fold-in count — the **parent** reports `{k} folded in` after its gate resolves.
+
+### Standalone sweep (self-driven)
+
+After the standalone digest, the skill self-drives a two-pass triage (no parent):
+
+1. **Always-offered triage of `undecided`** — if any `undecided` open items
+   exist, offer "N open ideas have never been decided — triage them now?"; if
+   yes, run the decision flow (§ "Decision question sets", no-fold-in set) over
+   **all** `undecided` items, unbounded, batched ≤4 per `AskUserQuestion` call in
+   backlog order. (The 4-highest-confidence cap is gate-only; the sweep is exempt.)
+2. **Optional revisit of decided-but-open** — then, if any `kept-open` /
+   still-`open` `promoted`/`promoted-now` items exist, offer "also revisit N
+   kept-open / still-open promoted items?"; if yes, run the same flow over them.
+   Defer here is a **no-op** (preserves each item's existing `decision:`, e.g. a
+   `promoted-now` launch intent).
+
+The skill commits the backlog itself after the sweep, only if the file changed
+(`git add docs/superpowers/product-backlog.md && git commit -m "docs(product-backlog): standalone sweep decisions"`).
+Full detail: spec § "The decision question sets" / "At the standalone sweep".
+
+**Triage-only mode.** When invoked with `stage=standalone`, `triage_only=true`
+(e.g. via `/product-advisor triage` or a plain "triage the backlog" request), the
+skill skips the deep-pass dispatch (Loop step 3) and the digest entirely and
+enters directly at this two-pass sweep, then self-commits. All sweep rules
+(passes, eligibility, batching, self-commit) are identical — only the
+deep-pass/digest is skipped. A full standalone run still ends with the sweep as
+before.
 
 ## Parent commit ownership
 
