@@ -1,6 +1,6 @@
 # Superpowers Release Notes
 
-## Unreleased — Self-Actuating Backlog
+## v5.0.8-btc.4 (2026-07-24) — Self-Actuating Backlog
 
 ### self-actuating-backlog — decisions come to the user
 
