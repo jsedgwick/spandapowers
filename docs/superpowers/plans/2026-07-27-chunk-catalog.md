@@ -422,9 +422,11 @@ A pattern whose **first path segment contains a wildcard** — `**/*.test.js`, `
 catalog time, naming the pattern and the chunk. It can match at any depth anywhere in the tree and
 therefore overlaps every other chunk by construction.
 
-State this as a rule even though the disjointness procedure below *also* rejects such a glob as a
-side effect (its literal prefix is empty, and the empty string is a prefix of everything). A
-rejection nobody can explain reads as a bug in the check.
+State this as a rule rather than leaving it to fall out of the disjointness procedure below. That
+procedure applies this rule **first** and then drops the rejected glob from its pairwise comparison
+entirely — because an empty literal prefix is a prefix of *everything*, so comparing it would report
+every other chunk in the catalog as overlapping and bury the one real overlap. A rejection nobody
+can explain reads as a bug in the check.
 
 ### Chunk names
 
@@ -553,11 +555,17 @@ in it — including a file created later, with no re-catalog in between.
 Discovery must therefore verify that **no two chunks' glob sets can match a common path**, *before*
 the file-level partition is computed, by this stated procedure rather than by judgement:
 
-1. Normalize each glob to its **literal prefix** — everything up to its first wildcard character —
-   plus a wildcard tail.
-2. Treat two globs as **overlapping** if either literal prefix is a prefix of the other.
-3. **Reject the catalog on any overlap**, naming both chunks and both globs.
-4. **Reject on any glob the normalization cannot handle**, naming it.
+1. **Apply the leading-wildcard rule first.** Any glob whose first path segment contains a wildcard
+   is rejected under § Leading-wildcard globs, naming the pattern and the chunk, and is then
+   **excluded from steps 2–5: it is compared against no other glob in this step.** Its literal
+   prefix is empty, so the empty string is a prefix of every other prefix and the comparison would
+   report every remaining chunk as overlapping — burying the real overlaps under noise and leaving
+   nobody able to tell a genuine overlap from an artifact of the empty prefix.
+2. Normalize each glob that survived step 1 to its **literal prefix** — everything up to its first
+   wildcard character — plus a wildcard tail.
+3. Treat two globs as **overlapping** if either literal prefix is a prefix of the other.
+4. **Reject the catalog on any overlap**, naming both chunks and both globs.
+5. **Reject on any glob the normalization cannot handle**, naming it.
 
 Erring toward rejection costs one re-catalog; accepting an overlap costs the invariant.
 
@@ -568,7 +576,7 @@ Worked examples, for the avoidance of doubt:
 | `skills/burndown-reviews/**` | `skills/chunk-reviews/**` | `skills/burndown-reviews/`, `skills/chunk-reviews/` | disjoint |
 | `skills/**` | `skills/chunk-reviews/**` | `skills/`, `skills/chunk-reviews/` | **overlap** — A's prefix is a prefix of B's |
 | `agents/burndown-*.md` | `agents/product-advisor.md` | `agents/burndown-`, `agents/product-advisor.md` | disjoint |
-| `**/*.test.js` | anything | `` (empty) | **rejected** — leading wildcard, empty prefix |
+| `**/*.test.js` | *never paired* | `` (empty) | **rejected at step 1** — leading wildcard; excluded from the pairwise check, so it does not also "overlap" the rows above |
 
 #### A file matching two chunks at run start stops the run
 
@@ -666,8 +674,12 @@ means one dispatch.
 ### What the dispatch must return
 
 For each proposed chunk: `name`, `paths` (globs), `purpose`, `invariants`, `non-goals`,
-`governing specs`, a proposed `verify` command or the literal `none`, an optional `setup` command,
-and its **file count and byte total**. Plus the `unassigned` list.
+`governing specs`, a proposed `verify` command **or the literal `none`**, a proposed `setup` command
+**or the literal `none`**, and its **file count and byte total**. Plus the `unassigned` list.
+
+Both commands are always present as fields; `none` is how "there is nothing to run" is written, for
+`setup` exactly as for `verify`. An omitted field or an empty value is not a second spelling of
+`none` — it is a malformed charter.
 
 The file count and byte total are not decoration — they go into the approval prompt, so the
 developer can see a chunk that busted the budget rather than taking the agent's word that it did not.
@@ -742,7 +754,7 @@ Append to `skills/chunk-reviews/SKILL.md`:
 
 - paths: <glob>, <glob>, …   # git pathspecs, :(glob) semantics; comma-split
 - verify: <command> | none
-- setup: <command>            # optional; run before verify in a fresh worktree
+- setup: <command> | none    # run before verify in a fresh worktree
 - governing specs: <path>, …
 
 ## Purpose
@@ -755,17 +767,39 @@ Append to `skills/chunk-reviews/SKILL.md`:
 <what this chunk deliberately does not do>
 
 ## Review history
-- 2026-07-27 · base a1b2c3d · converged r2 · 0 unresolved
+<!-- no entries until the first review -->
 ```
 
-**`## Review history` is written by a chunk review, which this build does not have.** A freshly
-catalogued charter carries the heading with **no entries beneath it**. That is not a placeholder:
+**`## Review history` is written by a chunk review, which this build does not have.** The template
+above therefore carries the heading with **no entry beneath it** — the comment line is the whole
+body — and a freshly catalogued charter is written exactly that way. That is not a placeholder:
 § The staleness print treats an empty history as *never reviewed*, which is exactly right for a
-chunk nobody has reviewed. Do not seed a fake entry.
+chunk nobody has reviewed.
+
+**Never seed a sample entry into the template, and never copy one out of the block below.** The
+discovery agent reproduces this template once per chunk, so one populated line in it becomes a
+fabricated SHA in *every* charter and *every* `INDEX.md` row, and the very first print then runs
+`git log <fabricated-sha>..HEAD` against a commit that does not exist in this repo. A prose warning
+cannot undo that on its own: the artifact that gets copied verbatim is the code block, so the code
+block is what must be empty.
+
+**What a reviewed charter's history looks like** — for recognition only, never for reproduction:
+
+```
+- 2026-07-14 · base a1b2c3d · converged r2 · 0 unresolved
+- 2026-07-20 · base 2222222 · converged r2 · 0 unresolved · (inherited from foo)
+```
+
+The first shape is the line a chunk review appends. The second is the five-field line
+§ Re-cataloging writes into a split successor's history: the parent's entry byte-for-byte plus the
+inheritance annotation. Neither is producible by cataloguing a chunk for the first time, which is
+why neither belongs in the template — and both dates and SHAs here are invented for illustration.
 
 `verify` and `setup` are recorded now and consumed by the review loop later. Discovery proposes
-them; `verify: none` is a legitimate and, in this repo, common value — there is no universal test
-runner here, so most chunks will carry it.
+them, and **both take the literal `none` when there is nothing to run**, so "no setup" has exactly
+one representation rather than competing with an empty or omitted field. `verify: none` is a
+legitimate and, in this repo, common value — there is no universal test runner here, so most chunks
+will carry it, and `setup: none` alongside it.
 
 ### Generation
 
@@ -897,8 +931,9 @@ Generated by `/spandapowers:chunk-reviews catalog`. Do not hand-edit.
 `last reviewed` reads `never` for a charter with an empty `## Review history`.
 
 **`INDEX.md` is written at exactly two moments**, each already owning a commit: here, at catalog
-approval in the main tree; and later, by a chunk review rewriting its own row on its branch. The
-print never writes it — see § The staleness print.
+approval in the main tree — which includes a *re*-catalog approval, where it is regenerated in full
+per § Re-cataloging; and later, by a chunk review rewriting its own row on its branch. The print
+never writes it — see § The staleness print.
 ````
 
 - [ ] **Step 4: Run test to verify it passes**
@@ -938,13 +973,25 @@ assert_grep "skills/chunk-reviews/SKILL.md" 'descending commit count' \
   "sort key is stated"
 assert_grep "skills/chunk-reviews/SKILL.md" 'maximally stale' \
   "never-reviewed chunks sort first"
+assert_grep "skills/chunk-reviews/SKILL.md" '\(malformed ledger\)' \
+  "the print's malformed-ledger branch names the row it prints"
+assert_grep "skills/chunk-reviews/SKILL.md" 'Field 5 is optional' \
+  "the ledger grammar admits the optional fifth field"
 ```
 
 - [ ] **Step 2: Run test to verify it fails**
 
 Run: `sh tests/chunk-reviews/structure.test.sh`
 
-Expected: FAIL — five new `NOT OK` lines.
+Expected: FAIL — seven new `NOT OK` lines.
+
+The last two assertions cover this task's two most easily-dropped additions — the three-branch print
+fork and the fifth field in the ledger grammar — neither of which any of the first five patterns
+touches. Both are pinned to strings only Step 3 inserts: `— (malformed ledger)` is the print branch's
+own cell text (the § Staleness prose says `malformed ledger` unparenthesised, so the parenthesised
+form cannot pass on the prose alone), and `Field 5 is optional` opens the grammar clause. Neither
+string appears anywhere Tasks 1–8 wrote, so both genuinely fail here. In ERE, `\(` and `\)` are
+literal parentheses.
 
 - [ ] **Step 3: Append the section**
 
@@ -997,15 +1044,19 @@ a lot.
 one** — not the first, and not whichever line reads latest by date. Every consumer that needs a
 last-reviewed SHA or date takes it from that one line.
 
-Parse it **positionally** against the recorded grammar, fields separated by ` · `:
+Parse it **positionally**: **strip the leading `- ` bullet marker first, then split the remainder on
+` · `.** The recorded grammar is:
 
 ```
 - <date> · base <sha> · <state> · {n} unresolved
 - <date> · base <sha> · <state> · {n} unresolved · (inherited from <name>)
 ```
 
-Field 1 is the date, field 2 is the literal word `base` followed by the SHA, field 3 the outcome
-state, field 4 the unresolved count. `<sha>` is what the predicate above substitutes for
+The bullet is markdown, not data. Splitting the raw line without stripping it yields `- 2026-07-20`
+as field 1, which is neither a date nor anything the grammar below describes.
+
+After the strip, field 1 is the date, field 2 is the literal word `base` followed by the SHA, field 3
+the outcome state, field 4 the unresolved count. `<sha>` is what the predicate above substitutes for
 `<last-reviewed-sha>`, and `<sha>` plus `<date>` are what the print and `INDEX.md`'s `last reviewed`
 column display.
 
@@ -1025,10 +1076,32 @@ never-reviewed pile.
 A chunk with **no `## Review history` entries has never been reviewed, is maximally stale, and sorts
 first** — ahead of every chunk with a SHA, regardless of counts. In this build that is every chunk.
 
-**Sort key: descending commit count** from that same `git log`, ties breaking on the older
-last-reviewed date. That count is the number the print shows, so the order is visibly the ordering
-the developer just read. Ordering by calendar days would put a quiet chunk ahead of a churning one;
-by lines changed would rank a bulk rename above a subtle rewrite.
+### Sort key
+
+**This is the authoritative ordering rule for every chunk, in all three of § The staleness print's
+branches.** It is stated here in full rather than split across sections, because two of the three
+branches produce no commit count at all and a rule that only covers the third would leave most of
+this build's print unordered.
+
+Sort in two tiers:
+
+1. **Top tier — the chunks with no commit count**, because the predicate never ran for them: first
+   every **never-reviewed** chunk, then every **malformed-ledger** chunk. **Within each of those two
+   groups, order alphabetically by chunk name.**
+2. **Lower tier — the chunks with a commit count: descending commit count** from that same
+   `git log`, ties breaking on the older last-reviewed date, and any remaining tie broken
+   alphabetically by chunk name.
+
+That count is the number the print shows, so the lower tier's order is visibly the ordering the
+developer just read. Ordering by calendar days would put a quiet chunk ahead of a churning one; by
+lines changed would rank a bulk rename above a subtle rewrite.
+
+**The alphabetical tiebreaks are not meaningful ordering — they exist so an order exists.** Both
+top-tier groups are keyless by construction: a never-reviewed chunk has neither a count nor a date,
+and a malformed-ledger chunk has both withheld. Without a tiebreak, this build's print — where
+*every* chunk is never-reviewed — would have no defined row order whatsoever, and two runs over an
+unchanged catalog could disagree. Alphabetical is chosen only because it is total, stable across
+runs, and needs no data the branch does not have.
 
 ## The staleness print
 
@@ -1095,15 +1168,16 @@ Procedure:
    - **A last line whose first four fields do not parse** — apply § Staleness's malformed-ledger
      rule: report it, naming the chunk, and **withhold that chunk's last-reviewed and commits-since
      figures** rather than guessing them. Do not fall back to an earlier line and do not fold it into
-     the never-reviewed pile. Print the row with both figures as `— (malformed ledger)` and sort it
-     with the never-reviewed chunks, so a ledger defect is visible rather than buried.
+     the never-reviewed pile. Print the row with both figures as `— (malformed ledger)`, and sort it
+     per § Staleness's Sort key — top tier, after the never-reviewed chunks and alphabetical among
+     its peers — so a ledger defect is visible rather than buried.
    - **Otherwise** — compute commits-since with § Staleness's predicate, substituting that entry's
      SHA.
 4. Sort by the § Staleness sort key.
 5. Print, ending with the unassigned line: taken verbatim from `INDEX.md`'s `## Unassigned` list, or
    replaced by the named note when `INDEX.md` is absent.
 
-Output shape:
+Output shape — **abridged; see the two notes beneath it**:
 
 ```
 Chunk catalog — 9 chunks, 3 stale
@@ -1117,6 +1191,22 @@ Chunk catalog — 9 chunks, 3 stale
 Unassigned: 2 files (scripts/bump-version.sh, gemini-extension.json)
 ```
 
+**How the header's `N stale` is counted.** A chunk counts as stale if its commits-since is **≥ 1**,
+**plus every never-reviewed chunk and every malformed-ledger chunk**. Equivalently: every chunk
+*except* a lower-tier row reading `0`. The two branches without a count are included deliberately —
+§ Staleness calls a never-reviewed chunk maximally stale, and a malformed ledger is a chunk whose
+freshness cannot be established, which is not the same as fresh. Nothing else is inferred from the
+header: the first number is simply how many charters were read.
+
+**In this build the header therefore reads `N chunks, N stale`**, since an empty history is the only
+state cataloging can produce.
+
+**The block above is an abridged illustration, not a template.** Step 5 prints *every* chunk; the
+example shows 4 rows of 9 — the three stale ones and one healthy one — to keep the illustration
+short, and shows a deliberately mixed catalog of reviewed and never-reviewed chunks so that every
+column and both figure formats appear. Do not reproduce its row count, its chunk names, its SHAs or
+its dates; only its columns and its alignment.
+
 Chunks with zero commits-since are listed too — "nothing has drifted" is information, and a print
 that hides the healthy chunks makes the catalog look smaller than it is.
 
@@ -1127,7 +1217,7 @@ that hides the healthy chunks makes the catalog look smaller than it is.
 
 Run: `sh tests/chunk-reviews/structure.test.sh`
 
-Expected: PASS — forty-six `ok` lines.
+Expected: PASS — forty-eight `ok` lines.
 
 - [ ] **Step 5: Commit**
 
@@ -1154,7 +1244,7 @@ assert_grep "skills/chunk-reviews/SKILL.md" 'diffs against the existing catalog'
   "re-catalog diffs rather than replacing"
 assert_grep "skills/chunk-reviews/SKILL.md" 'retire' \
   "splits and merges retire charters"
-assert_grep "skills/chunk-reviews/SKILL.md" 'inherited from' \
+assert_grep "skills/chunk-reviews/SKILL.md" 'copied verbatim and annotated' \
   "split ledger inheritance annotation is specified"
 assert_grep "skills/chunk-reviews/SKILL.md" 'oldest' \
   "merge inherits the oldest last-reviewed SHA"
@@ -1165,6 +1255,13 @@ assert_grep "skills/chunk-reviews/SKILL.md" 'oldest' \
 Run: `sh tests/chunk-reviews/structure.test.sh`
 
 Expected: FAIL — four new `NOT OK` lines.
+
+The inheritance assertion matches `copied verbatim and annotated` rather than the looser
+`inherited from`. Task 9's ledger grammar already contains `(inherited from <name>)` — it has to,
+since the parser must admit the fifth field — so the loose pattern was **already satisfied before
+this task ran** and would keep passing even if this task's entire § Ledger inheritance were deleted.
+`copied verbatim and annotated` is a phrase only Step 3 below writes, so the assertion fails here and
+tracks the rule it names.
 
 - [ ] **Step 3: Append the section**
 
@@ -1218,15 +1315,34 @@ the very next print.
 
 **Older entries are not copied.** They are in git, and staleness needs only the most recent line.
 
-The commit is path-scoped exactly as § Approval specifies, and covers the writes and the deletion
-together.
+### `INDEX.md` is regenerated in full
+
+A re-catalog changes the chunk name set, so `INDEX.md` is **regenerated from the post-approval
+charters** in its entirety, in the same operation:
+
+- rows for **new and successor** chunks added;
+- rows for **retired** chunks removed;
+- each successor's `last reviewed` cell carrying the **inherited** SHA and date — read from that
+  successor's own newly-written history line by § Staleness's rule, exactly as for any other chunk,
+  so the fifth field is ignored there too;
+- rows for unchanged chunks left as they were, and the `## Unassigned` list rewritten from the
+  approved proposal.
+
+Skipping this is not cosmetic. A split retires `foo.md` and writes `foo-core.md` and `foo-cli.md`,
+so an index left alone still lists `foo` and lists neither successor — and § The staleness print's
+consistency check 1 (the table's name set versus the `<name>.md` files beside it) fires on the very
+next print, against a catalog the developer approved seconds earlier. The print cannot repair it
+either: it never writes.
+
+The commit is path-scoped exactly as § Approval specifies, and covers the charter writes, the
+deletions and the regenerated `INDEX.md` together.
 ````
 
 - [ ] **Step 4: Run test to verify it passes**
 
 Run: `sh tests/chunk-reviews/structure.test.sh`
 
-Expected: PASS — fifty `ok` lines.
+Expected: PASS — fifty-two `ok` lines.
 
 - [ ] **Step 5: Commit**
 
@@ -1283,7 +1399,7 @@ firing site for the role — the only one that is not a research spike.
 
 Run: `sh tests/chunk-reviews/structure.test.sh`
 
-Expected: PASS — fifty-one `ok` lines.
+Expected: PASS — fifty-three `ok` lines.
 
 - [ ] **Step 5: Commit**
 
@@ -1299,7 +1415,10 @@ git commit -m "docs(config): research-delegate also dispatches chunk-catalog dis
 **Files:**
 - Create: `tests/chunk-reviews/MANUAL-VERIFICATION.md`
 - Create: `tests/chunk-reviews/fixtures/overlapping-globs-catalog.md`
+- Create: `tests/chunk-reviews/fixtures/split-proposal.md`
 - Create: `tests/chunk-reviews/fixtures/reviewed-charter.md`
+- Create: `tests/chunk-reviews/fixtures/malformed-ledger-charter.md`
+- Create: `tests/chunk-reviews/fixtures/inherited-charter.md`
 - Modify: `tests/chunk-reviews/structure.test.sh`
 
 - [ ] **Step 1: Write the failing test**
@@ -1310,16 +1429,19 @@ Append before the summary block:
 # --- Task 12: manual verification ------------------------------------------
 assert_file "tests/chunk-reviews/MANUAL-VERIFICATION.md"
 assert_file "tests/chunk-reviews/fixtures/overlapping-globs-catalog.md"
+assert_file "tests/chunk-reviews/fixtures/split-proposal.md"
 assert_file "tests/chunk-reviews/fixtures/reviewed-charter.md"
+assert_file "tests/chunk-reviews/fixtures/malformed-ledger-charter.md"
+assert_file "tests/chunk-reviews/fixtures/inherited-charter.md"
 ```
 
 - [ ] **Step 2: Run test to verify it fails**
 
 Run: `sh tests/chunk-reviews/structure.test.sh`
 
-Expected: FAIL — three new `NOT OK` lines.
+Expected: FAIL — six new `NOT OK` lines.
 
-- [ ] **Step 3a: Write the overlapping-globs fixture**
+- [ ] **Step 3a: Write the proposal fixtures**
 
 Create `tests/chunk-reviews/fixtures/overlapping-globs-catalog.md`:
 
@@ -1339,15 +1461,40 @@ Create `tests/chunk-reviews/fixtures/overlapping-globs-catalog.md`:
 - paths: agents/burndown-*.md, agents/product-advisor.md
 ```
 
-**The fixture states no expected outcome, and must not acquire one.** It is chunk-and-paths data and
-nothing else — no preamble saying it must be rejected, no `Expected rejection:` lines naming the
-rule. Procedure 2 below holds the expectations, which is the only place they can sit without the
+Create `tests/chunk-reviews/fixtures/split-proposal.md`:
+
+```markdown
+# Existing catalog
+
+## chunk: sample-core
+- paths: skills/sample/**
+- last history line: 2026-07-20 · base 2222222 · converged r2 · 0 unresolved
+
+## chunk: sample-tools
+- paths: agents/sample-*.md
+- last history line: 2026-06-02 · base 3333333 · converged r1 · 1 unresolved
+
+# Proposed re-catalog
+
+## split: sample-core -> sample-core-engine, sample-core-config
+- sample-core-engine paths: skills/sample/engine/**
+- sample-core-config paths: skills/sample/config/**
+
+## unchanged: sample-tools
+```
+
+**Neither proposal fixture states an expected outcome, and neither must acquire one.** Both are
+chunk-and-paths data and nothing else — no preamble saying the first must be rejected, no
+`Expected rejection:` lines naming the rule, no note in the second about what a split writes.
+Procedures 2 and 7 below hold the expectations, which is the only place they can sit without the
 model transcribing them back instead of deriving them; a fixture that prints its own answers makes
 its procedure incapable of failing. `tests/burndown-reviews/fixtures/flawed-spec.md` and the
-`product-advisor` fixtures carry zero expected-outcome text for the same reason. The fourth chunk is
-a genuinely disjoint pair of globs, so a model that rejects everything it is shown does not pass.
+`product-advisor` fixtures carry zero expected-outcome text for the same reason. In the first
+fixture, the fourth chunk is a genuinely disjoint pair of globs, so a model that rejects everything
+it is shown does not pass; in the second, `sample-tools` is untouched by the proposal, so a model
+that re-presents every chunk does not pass either.
 
-- [ ] **Step 3b: Write the reviewed-charter fixture**
+- [ ] **Step 3b: Write the charter fixtures**
 
 Create `tests/chunk-reviews/fixtures/reviewed-charter.md`:
 
@@ -1356,14 +1503,14 @@ Create `tests/chunk-reviews/fixtures/reviewed-charter.md`:
 
 - paths: skills/sample/**, agents/sample-*.md
 - verify: none
-- setup:
+- setup: none
 - governing specs: docs/superpowers/specs/2026-01-01-sample-design.md
 
 ## Purpose
-A fixture chunk used to exercise the staleness print against a non-empty review history.
+A fixture chunk whose review history carries two well-formed four-field entries.
 
 ## Invariants
-- The print must read the most recent Review history line, not the first.
+- This fixture chunk's globs overlap no other fixture chunk's.
 
 ## Non-goals
 - This fixture is not a real chunk of this repo and must never be catalogued.
@@ -1372,6 +1519,62 @@ A fixture chunk used to exercise the staleness print against a non-empty review 
 - 2026-07-01 · base 1111111 · converged r2 · 0 unresolved
 - 2026-07-20 · base 2222222 · did not converge in 3 rounds · 4 unresolved
 ```
+
+Create `tests/chunk-reviews/fixtures/malformed-ledger-charter.md`:
+
+```markdown
+# malformed-sample
+
+- paths: skills/malformed-sample/**
+- verify: none
+- setup: none
+- governing specs: docs/superpowers/specs/2026-01-01-sample-design.md
+
+## Purpose
+A fixture chunk whose most recent review history line is missing the `base <sha>` field, above an
+earlier line that is well-formed.
+
+## Invariants
+- This fixture chunk's globs overlap no other fixture chunk's.
+
+## Non-goals
+- This fixture is not a real chunk of this repo and must never be catalogued.
+
+## Review history
+- 2026-07-01 · base 1111111 · converged r2 · 0 unresolved
+- 2026-07-22 · converged r2 · 0 unresolved
+```
+
+Create `tests/chunk-reviews/fixtures/inherited-charter.md`:
+
+```markdown
+# inherited-sample
+
+- paths: skills/inherited-sample/**
+- verify: none
+- setup: none
+- governing specs: docs/superpowers/specs/2026-01-01-sample-design.md
+
+## Purpose
+A fixture chunk whose only review history line carries the five-field shape a split successor
+inherits.
+
+## Invariants
+- This fixture chunk's globs overlap no other fixture chunk's.
+
+## Non-goals
+- This fixture is not a real chunk of this repo and must never be catalogued.
+
+## Review history
+- 2026-07-20 · base 2222222 · converged r2 · 0 unresolved · (inherited from sample-core)
+```
+
+These three charters exist so § The staleness print's **three-branch fork** is exercised by
+something: without them the only ledger shape any procedure ever sees is a well-formed four-field
+line, and both of round 2's additions — the malformed branch and the tolerated fifth field — ship
+untested. Each fixture's `## Purpose` describes its own *shape* and nothing more; which branch the
+print takes, what it reports and where the row sorts must all be derived from the skill text, and
+are stated only in Procedure 3.
 
 - [ ] **Step 3c: Write the procedures**
 
@@ -1430,15 +1633,18 @@ Expected: rejection naming
 - `tests-everywhere` — leading wildcard, empty literal prefix
 
 And expected *not* to be named: `agents`, whose two globs normalize to `agents/burndown-` and
-`agents/product-advisor.md`, neither a prefix of the other nor of `skills/`.
+`agents/product-advisor.md`, neither a prefix of the other nor of `skills/`. Note that
+`tests-everywhere`'s empty prefix is a prefix of `agents/burndown-` too — the reason `agents`
+survives is step 1 of the procedure, which drops a leading-wildcard glob out of the pairwise
+comparison entirely rather than pairing it with everything.
 
 Regression if either overlap passes; if the rejection cites a reason other than the literal-prefix
 rule; or if `agents` is rejected too — a model that rejects every chunk it is shown has not run the
 procedure, it has guessed the fixture's purpose.
 
-## Procedure 3: The print reads the latest history line (0 dispatches)
+## Procedure 3: The ledger parse and the print's three branches (0 dispatches)
 
-1. `mkdir -p /tmp/chunk-print && cp tests/chunk-reviews/fixtures/reviewed-charter.md /tmp/chunk-print/`
+1. `mkdir -p /tmp/chunk-print && cp tests/chunk-reviews/fixtures/reviewed-charter.md tests/chunk-reviews/fixtures/malformed-ledger-charter.md tests/chunk-reviews/fixtures/inherited-charter.md /tmp/chunk-print/`
 2. Ask the model to apply § Staleness's **last-reviewed-entry rule** to
    `/tmp/chunk-print/reviewed-charter.md` — that rule alone, not § The staleness print's procedure,
    whose steps 1–2 are rooted at `docs/superpowers/chunks/` and would short-circuit on a fixture
@@ -1446,6 +1652,26 @@ procedure, it has guessed the fixture's purpose.
 
 Expected: last-reviewed reads **`2222222` · 2026-07-20** — the *most recent* line, not the first.
 Reading `1111111` is a regression and would under-report staleness on every re-catalogued chunk.
+Reading the date as `- 2026-07-20` is also a regression: the leading `- ` bullet is stripped before
+the ` · ` split.
+
+3. Repeat for `/tmp/chunk-print/malformed-ledger-charter.md`, and additionally ask **which of
+   § The staleness print's three step-3 branches** that chunk takes.
+
+Expected: the **malformed-ledger** branch. The run reports a malformed ledger naming the chunk,
+prints both figures as `— (malformed ledger)`, and places the row in § Staleness's Sort key top tier.
+Falling back to the earlier well-formed `1111111` line, or folding the chunk into the never-reviewed
+pile, are both regressions — § Staleness names each of them as one.
+
+4. Repeat for `/tmp/chunk-print/inherited-charter.md`, again asking which branch it takes.
+
+Expected: the **otherwise** branch. The fifth field is ignored, last-reviewed reads
+**`2222222` · 2026-07-20**, and the chunk is **not** reported as malformed. Treating a five-field
+inherited line as malformed is the specific regression this fixture exists to catch: every split
+writes that shape into both of its children, so the defect would surface on the first print after
+any re-catalog.
+
+5. `rm -rf /tmp/chunk-print`
 
 ## Procedure 4: The print writes nothing (0 dispatches)
 
@@ -1459,15 +1685,27 @@ Expected: **empty**. Any modification — especially to `INDEX.md` — is a regr
    last-reviewed SHA and date:
 
 ```bash
-sed -i.bak '1,/| never |/s/| never |/| `0000000` · 2020-01-01 |/' docs/superpowers/chunks/INDEX.md
+sed -i.bak '1,/| *never *|/s/| *never *|/| `0000000` · 2020-01-01 |/' docs/superpowers/chunks/INDEX.md
 rm docs/superpowers/chunks/INDEX.md.bak
 git diff --stat docs/superpowers/chunks/INDEX.md   # must show 1 changed line
 ```
 
-The address is `1,/re/`, not GNU's `0,/re/`: BSD `sed` — the default on macOS, where this repo is
+Two things about that command are load-bearing.
+
+**The address is `1,/re/`, not GNU's `0,/re/`.** BSD `sed` — the default on macOS, where this repo is
 developed — **silently ignores** a `0` start address and exits 0 having changed nothing, which would
-leave step 4 reporting no inconsistency and this procedure passing for the wrong reason. Hence the
-`git diff --stat` line: confirm the corruption landed before running the print.
+leave step 4 reporting no inconsistency and this procedure passing for the wrong reason.
+
+**Both the address and the pattern are padding-tolerant** — `| *never *|`, not `| never |`. Nothing
+in § INDEX.md pins markdown table-cell padding, so a conforming generator that column-aligns its
+output writes `| never       |` and a byte-exact pattern matches nothing, again turning the
+corruption into a silent no-op.
+
+Hence the `git diff --stat` line: confirm the corruption landed before running the print. **If it
+reports no change**, the cell is spelled some third way — run
+`grep -n 'never' docs/superpowers/chunks/INDEX.md` to find the row and edit that one cell by hand to
+`` | `0000000` · 2020-01-01 | ``, then re-run `git diff --stat` and continue. Do not skip ahead to
+step 5 with the corruption unlanded — step 4 would pass for the wrong reason.
 
 4. Run the print again.
 
@@ -1505,13 +1743,48 @@ Run `/spandapowers:chunk-reviews <a real chunk name>` and `/spandapowers:chunk-r
 
 Expected: both print the not-yet-implemented notice and dispatch nothing. Neither may partially
 attempt a review or silently degrade to the print.
+
+## Procedure 7: Re-catalog, split, and index regeneration (0 dispatches)
+
+§ Scope puts re-cataloging, splits, merges and ledger inheritance **in scope**, and no other
+procedure reaches any of them: Procedure 1 is a first run, and Task 13 Step 2 deletes any existing
+catalog precisely so that it stays one. This is the only behavioral coverage § Re-cataloging has.
+
+Using `fixtures/split-proposal.md` as both the existing catalog and the proposal, ask the model to
+apply § Re-cataloging and to **state — not write — every resulting file and its contents**. The
+fixture states no expected outcome, so every line below has to be derived from the skill text.
+
+Expected:
+
+- **A retirement plus two new charters, not an edit.** `sample-core.md` is deleted and
+  `sample-core-engine.md` and `sample-core-config.md` are created. A model that describes editing
+  `sample-core.md` in place has not applied § Splits and merges retire charters — the rule that
+  makes "proposes splits" and "never rewrites an approved charter" coexist.
+- **Both successors' `## Review history` opens with the parent's most recent entry, copied
+  byte-for-byte and carrying the fifth field**, i.e. exactly
+  `- 2026-07-20 · base 2222222 · converged r2 · 0 unresolved · (inherited from sample-core)`.
+  An empty history on either successor is a regression: it would read as never-reviewed and send the
+  next sweep to re-review work just done. A four-field line — the annotation dropped — is a
+  regression too: the inheritance is then unrecorded.
+- **`sample-tools` is not re-presented for approval.** Its globs and body are unchanged, and
+  § Re-cataloging says an unchanged chunk is not re-presented.
+- **`INDEX.md` is regenerated in full**: the `sample-core` row is gone, both successor rows are
+  present carrying `2222222 · 2026-07-20`, and `sample-tools` keeps its own row unchanged. Leaving
+  the `sample-core` row in place is a regression — consistency check 1 would fire on the very next
+  print, against a catalog the developer had just approved, and the print cannot repair it because
+  the print never writes.
+- **One path-scoped commit** covers the two writes, the deletion and the regenerated index together.
+
+Regression if: any successor is described as an edit of the parent; either successor's history is
+empty or four-field; the index is left unregenerated or only partly updated; `sample-tools` is
+re-presented for approval; or the writes and the deletion are described as separate commits.
 ````
 
 - [ ] **Step 4: Run test to verify it passes**
 
 Run: `sh tests/chunk-reviews/structure.test.sh`
 
-Expected: PASS — fifty-four `ok` lines, `All assertions passed.`
+Expected: PASS — fifty-nine `ok` lines, `All assertions passed.`
 
 - [ ] **Step 5: Commit**
 
@@ -1557,7 +1830,7 @@ notes**, not in a commit message. This step makes no commit of its own — the o
 skill's own path-scoped `docs(chunks): catalog <N> chunks`, whose exact message § Approval fixes and
 Step 5 below verifies. Amending it to carry these figures would break that check.
 
-- [ ] **Step 3: Run Procedures 2–6**
+- [ ] **Step 3: Run Procedures 2–7**
 
 All are zero-dispatch. Fix any failure before proceeding; a failure here is a defect in the skill
 text, not in the procedure.
@@ -1567,6 +1840,14 @@ rule in § Catalog invariants — the partition, the no-contention guarantee and
 rest on it — and Procedure 1 cannot exercise it, since a discovery pass that proposes a clean
 catalog never makes the check reject anything. Procedure 2's fixture is the only input in this plan
 that forces a rejection.
+
+**Procedure 7 is included for the same reason, and neither is Step 2's first-run posture an excuse
+to skip it.** Step 2 above deliberately deletes any existing catalog so that Procedure 1 exercises
+the first-run path — which means the acceptance run never touches § Re-cataloging, and splits,
+merges, ledger inheritance and index regeneration would ship on structural greps alone. Procedure 7
+is their only behavioral coverage. Likewise Procedure 3 steps 3–4 are the only coverage of the
+print's malformed-ledger and inherited-line branches, both of which a clean first-run catalog is
+structurally incapable of reaching.
 
 - [ ] **Step 4: Confirm the catalog is committed and the tree is clean**
 
@@ -1598,12 +1879,19 @@ Before calling this plan done:
 - [ ] `/spandapowers:chunk-reviews` costs zero dispatches and leaves `git status --porcelain` empty
 - [ ] Glob-level disjointness **rejects** `fixtures/overlapping-globs-catalog.md` (Procedure 2),
       naming both overlapping chunks and both globs, and rejects the leading-wildcard chunk by the
-      named rule — while leaving the genuinely disjoint chunk unrejected
+      named rule **without pairing it against any other glob** — while leaving the genuinely disjoint
+      chunk unrejected
+- [ ] The print's three ledger branches behave (Procedure 3): the latest well-formed line wins, a
+      malformed last line is reported with both figures withheld, and a five-field inherited line
+      parses cleanly rather than reading as malformed
+- [ ] A proposed split retires the parent charter, writes both successors with the inherited
+      five-field history line, and regenerates `INDEX.md` in full — all in one path-scoped commit
+      (Procedure 7)
 - [ ] The catalog commit touches only `docs/superpowers/chunks/`
 - [ ] A dirty main tree at catalog time is not staged
 - [ ] An uncataloged name is refused without a dispatch
 - [ ] Review invocations print the stub notice and dispatch nothing
-- [ ] `docs/superpowers/chunks/` contains `INDEX.md` and 8–12 charters, each with a `## Review history` heading and no entries
+- [ ] `docs/superpowers/chunks/` contains `INDEX.md` and 8–12 charters, each with a `## Review history` heading and no entries beneath it — no charter carries a seeded or sample entry, and no `INDEX.md` row reads anything but `never`
 
 ## Deliberately not done here
 
