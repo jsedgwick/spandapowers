@@ -1069,7 +1069,9 @@ one of those greps ran *before* this step, so a reworded clause would sail throu
 - `description` stays **trigger-shaped** (Task 2 Step 1). If the pass suggests condensing it into a
   summary of the four modes, that is the exact trap `writing-skills` itself documents — keep the
   triggers.
-- `grep -vxF docs/superpowers/doc-index.md` — the registry exclusion in the inbound pipeline.
+- `grep -vxF -- docs/superpowers/doc-index.md` — the registry exclusion in the inbound pipeline.
+- `show-toplevel` and ``sed 's#^\./##'`` — the two pins that make the inbound count independent of
+  where the command was invoked from. Without both, the exclusion filters silently no-op.
 - `terminates at the first` — the `## Declined` parse boundary.
 - ``| `direct` |`` and ``| `related` |`` — the two band table rows.
 - `so the order is **total**` and `items print before documents` — the ordering rules.
@@ -1087,7 +1089,9 @@ A reworded load-bearing clause must fail the build, not pass silently. Re-run ev
 command from Tasks 2–7 unchanged:
 
 ```bash
-grep -n 'grep -vxF docs/superpowers/doc-index.md' skills/backlog/SKILL.md
+grep -n 'grep -vxF -- docs/superpowers/doc-index.md' skills/backlog/SKILL.md
+grep -n 'show-toplevel' skills/backlog/SKILL.md
+grep -nF "sed 's#^\./##'" skills/backlog/SKILL.md
 grep -n 'terminates at the first' skills/backlog/SKILL.md
 grep -n '^| `direct` |'  skills/backlog/SKILL.md
 grep -n '^| `related` |' skills/backlog/SKILL.md
@@ -1620,19 +1624,92 @@ assert_eq() { # description, expected, actual
   if [ "$2" = "$3" ]; then echo "  ok: $1"; else echo "  FAIL: $1 — expected '$2', got '$3'"; fail=1; fi
 }
 
-inbound() { # path, root
-  ( cd "$2" && grep -rl --include='*.md' -F -- "$1" docs/ \
-      | grep -vxF -- "$1" \
-      | grep -vxF docs/superpowers/doc-index.md \
-      | wc -l | tr -d ' ' )
+# The exclusion chain from skills/backlog/SKILL.md § "Inbound reference count",
+# reading `grep -rl` output on stdin. Split out so the regression check below can
+# feed it each output form directly, which is the only way to test it in
+# isolation from the invocation that produced the input.
+exclude_and_count() { # path
+  sed 's#^\./##' \
+    | grep -vxF -- "$1" \
+    | grep -vxF -- docs/superpowers/doc-index.md \
+    | wc -l | tr -d ' '
+}
+
+# Mirrors the shipped pipeline. One substitution: the shipped version pins cwd
+# with `git rev-parse --show-toplevel`, but this fixture tree is a subdirectory
+# of this repo rather than its own git root, so `show-toplevel` would resolve to
+# the real repo root and search the wrong tree. The fixture root is substituted
+# for the git root; every other element is identical. Both pins — the cd and the
+# literal relative `docs/` root — are load-bearing, and neither takes a caller
+# argument on purpose: that is precisely what stops an absolute or `./`-prefixed
+# search root reaching the filters.
+inbound() { # path, fixture root
+  ( cd "$2" || exit
+    grep -rl --include='*.md' -F -- "$1" docs/ | exclude_and_count "$1" )
 }
 
 echo "inbound counting:"
 R="$HERE/fixtures/inbound"
+ALPHA=docs/superpowers/specs/2026-01-01-alpha-design.md
 assert_eq "cited twice by one plan + once by a context file = 2 distinct sources" \
-  2 "$(inbound docs/superpowers/specs/2026-01-01-alpha-design.md "$R")"
+  2 "$(inbound "$ALPHA" "$R")"
 assert_eq "indexed but otherwise uncited = 0 (registry must be excluded)" \
   0 "$(inbound docs/superpowers/specs/2026-01-03-orphan-design.md "$R")"
+
+# Regression, 2026-07-27. Both `grep -vxF` filters match whole lines against
+# repo-relative paths, so they silently no-op on absolute or `./`-prefixed
+# input: every document then gained +2, the orphan block could never fire, and
+# nothing in the output distinguished a broken run from a correct one. Measured
+# on a fixture with a known answer of 2, the pre-fix pipeline returned 2 from
+# the repo root with a relative root, 4 with an absolute root, and 4 from inside
+# docs/.
+#
+# READ THIS BEFORE EDITING THE CHECKS BELOW. The defect is a function of the
+# *form of the path list* the filters receive, not of the caller's working
+# directory. Varying only the cwd does not reproduce it — the pre-fix helper
+# also cd'd to an absolute fixture root, so it too returned 2 from everywhere,
+# and a cwd-only invariance check passes against the broken pipeline. Verified,
+# not assumed. So the discriminating checks are the two below it: the
+# `./`-prefixed list, and the pins in the skill that make the absolute form
+# unreachable. Do not delete those in favour of the cwd loop.
+echo "inbound counting is invocation-invariant:"
+a="$(inbound "$ALPHA" "$R")"
+b="$(cd / && inbound "$ALPHA" "$R")"
+c="$(cd "$R/docs" 2>/dev/null && inbound "$ALPHA" "$R")"
+if [ "$a" = "$b" ] && [ "$b" = "$c" ] && [ "$a" = 2 ]; then
+  echo "  ok: same count (2) from every working directory (guards the internal cd)"
+else
+  echo "  FAIL: inbound count is invocation-dependent ($a from the fixture root, $b from an absolute cwd, $c from inside docs/; expected 2 everywhere) — the exclusion filters are not firing"
+  fail=1
+fi
+# DISCRIMINATOR 1 — the `./`-prefixed form. Pre-fix, with no `sed`
+# normalisation, every line survived both filters and this returned 4.
+assert_eq "exclusion filters survive ./-prefixed grep output (pre-fix: 4)" 2 \
+  "$(printf './%s\n' "$ALPHA" \
+       docs/superpowers/plans/2026-01-02-alpha.md \
+       docs/superpowers/specs/2026-01-01-alpha-design.context.md \
+       docs/superpowers/doc-index.md | exclude_and_count "$ALPHA")"
+# Why the absolute form is not asserted the same way: it cannot be normalised
+# after the fact — an absolute list carries no repo-relative prefix to strip —
+# so it is prevented rather than tolerated. This probe honours a caller-supplied
+# search root, i.e. it is the invocation the pre-fix text permitted, and it
+# demonstrates the cost: 4 where the pinned `inbound` gives 2. It is a
+# characterisation of why the pin exists, which is why the pin itself is what
+# gets asserted, next.
+probe_unpinned() { # path, fixture root, caller-supplied search root
+  ( cd "$2" || exit
+    grep -rl --include='*.md' -F -- "$1" "$3" | exclude_and_count "$1" )
+}
+assert_eq "an absolute search root defeats the filters — hence the pin" \
+  "2 4" "$(inbound "$ALPHA" "$R") $(probe_unpinned "$ALPHA" "$R" "$R/docs/")"
+# DISCRIMINATOR 2 — the pins themselves. If a later editing pass reworks these
+# two lines out of the skill, the absolute form becomes reachable again and
+# this is the only thing that fails.
+SKILL="$HERE/../../skills/backlog/SKILL.md"
+assert_eq "SKILL.md pins cwd to the repo root before counting" \
+  1 "$(grep -c 'show-toplevel' "$SKILL")"
+assert_eq "SKILL.md normalises a ./ prefix before the exclusion filters" \
+  1 "$(grep -cF -- "sed 's#^\./##'" "$SKILL")"
 
 echo "reconcile set difference:"
 R2="$HERE/fixtures/reconcile"
@@ -1698,6 +1775,10 @@ Run: `./tests/backlog/run-fixture-tests.sh`
 Expected, precisely — the fixture directory does not exist yet, so:
 
 - both inbound assertions `ok:`;
+- all five invocation-invariance checks `ok:` — the cwd line, the `./`-prefix line, the
+  absolute-root characterisation, and the two `SKILL.md` pin assertions. These depend only on the inbound fixture (built in Step 1) and on
+  `skills/backlog/SKILL.md` (shipped in Task 2), so they pass from the first run; they are a
+  regression guard, not part of this step's red state;
 - **four** reconcile `FAIL:` lines — "one indexed path no longer on disk" (expected 1, got 0), "one
   on-disk path not indexed" (expected 1, got 0), "exactly one of each => rename offer is available"
   (expected yes, got no), and "declined rows are not parsed as index rows" (expected 1, got 0);
