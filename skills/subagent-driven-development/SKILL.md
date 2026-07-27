@@ -39,7 +39,7 @@ digraph when_to_use {
 
 ## Pre-flight
 
-Four things must happen before any Task call is issued (i.e., before "The Process" begins):
+Five things must happen before any Task call is issued (i.e., before "The Process" begins):
 
 1. **Promoted-now launch check (run start, precondition).** At the start of this run, before the other Pre-flight steps, read `docs/superpowers/product-backlog.md` for `promoted-now` items (not relevance-filtered). If any exist, offer to launch one now: list up to 3 (oldest by origin date) plus a "Continue" option in one `AskUserQuestion` call. On a pick, invoke `brainstorming` for that item as the top-level cycle, passing its `PB-NNNN` **and** capturing *this* run's own original invocation (skill + one-line topic — subagent-driven-development plus the plan the user asked to execute) to pass as the `deferred-request` — so launching a promoted item never silently drops the user's original execution request. On "Continue," proceed with the rest of the Pre-flight. This check is INDEPENDENT of `advisor_intent` — it is user-invited follow-through on a prior "brainstorm now" decision, not an advisory prompt. SDD hosts this launch check ONLY — no decision-gate runs here (impl-stage advisor items are logged `undecided` and decided at a later spec/plan run or the standalone sweep).
 
@@ -52,6 +52,13 @@ Four things must happen before any Task call is issued (i.e., before "The Proces
    - If the user chooses abort (or declines both options), **stop SDD execution by surfacing the precondition failure to the user and exiting the skill without dispatching any tasks**. Do not silently proceed.
 
    Once the tree is clean, record the current `HEAD` SHA: `diff_base = $(git rev-parse HEAD)`. This SHA is passed verbatim to burndown-reviews later — by the time burndown runs, the tree will have advanced, but `diff_base` stays anchored to the pre-impl state.
+5. **Run-start config resolution (precondition).** This skill is the top-level entry for its stage, so it owns *resolution*; it also reads the `implementer` and `task-reviewer` roles — and `reviewer-a`/`reviewer-b` at panel dispatch — from the value it resolves. Before any dispatch:
+
+   1. Resolve both config sections across all three layers in precedence order **user > project > shipped** — `~/.claude/spandapowers.md`, then `<repo>/.spandapowers/config.md`, then `<plugin-root>/config/spandapowers.md`. Locate `<plugin-root>` as the **grandparent of this skill's own base directory**, which the harness states at invocation — there is no environment variable to read for it, and a guessed path is not an acceptable substitute (mechanism confirmed in `docs/superpowers/plans/2026-07-27-environment-findings.md`). Fallback is per row. If the **shipped** file is missing or unreadable, fail loudly naming the expected path and dispatch nothing. **A row that is present but unparseable in the *shipped* file is equally fatal — fail loudly naming the key and the file, and dispatch nothing.** It is not a fallback: there is no layer beneath it to fall back to.
+   2. **Warn on every fallback, in the optional layers.** A row that is present but unparseable in the user or project file emits one line naming the key and its originating file — `<file>: <key> = "<value>" is unparseable, falling back` — and then falls back to the next layer. A *missing* row does **not** warn: absence from a partial file is normal. This is the same warning `/spandapowers-config` replays, and its text must match that command's.
+   3. Hold the result as `resolved_config` for the whole run. Nothing re-reads the files mid-run.
+   4. **Compare the resolved `reviewer-a` and `reviewer-b`. If they are equal, emit one warning:** `reviewer-a and reviewer-b both resolve to <model> — cross-model review diversity is disabled. Proceeding as configured.` This step is the **only** site that check lives at.
+   5. Forward `resolved_config` to every skill you dispatch that consumes a config key — `burndown-reviews`, `product-advisor`, `delegating-research-spikes`. Dispatches that consume no key (the implementer, per-task reviewers) get nothing.
 
 ## The Process
 

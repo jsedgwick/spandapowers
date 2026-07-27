@@ -9,6 +9,14 @@ Dispatch spandapowers:code-reviewer subagent to catch issues before they cascade
 
 **Core principle:** Review early, review often.
 
+**Run-start config resolution (precondition).** A direct code-review request is a top-level entry, so it owns *resolution*. Before any dispatch:
+
+1. Resolve both config sections across all three layers in precedence order **user > project > shipped** — `~/.claude/spandapowers.md`, then `<repo>/.spandapowers/config.md`, then `<plugin-root>/config/spandapowers.md`. Locate `<plugin-root>` as the **grandparent of this skill's own base directory**, which the harness states at invocation — there is no environment variable to read for it, and a guessed path is not an acceptable substitute (mechanism confirmed in `docs/superpowers/plans/2026-07-27-environment-findings.md`). Fallback is per row. If the **shipped** file is missing or unreadable, fail loudly naming the expected path and dispatch nothing. **A row that is present but unparseable in the *shipped* file is equally fatal — fail loudly naming the key and the file, and dispatch nothing.** It is not a fallback: there is no layer beneath it to fall back to.
+2. **Warn on every fallback, in the optional layers.** A row that is present but unparseable in the user or project file emits one line naming the key and its originating file — `<file>: <key> = "<value>" is unparseable, falling back` — and then falls back to the next layer. A *missing* row does **not** warn: absence from a partial file is normal. This is the same warning `/spandapowers-config` replays, and its text must match that command's.
+3. Hold the result as `resolved_config` for the whole run. Nothing re-reads the files mid-run.
+4. **Compare the resolved `reviewer-a` and `reviewer-b`. If they are equal, emit one warning:** `reviewer-a and reviewer-b both resolve to <model> — cross-model review diversity is disabled. Proceeding as configured.` This step is the **only** site that check lives at.
+5. **Forward `resolved_config` to nothing.** This skill dispatches no config-consuming skill. It *consumes* `reviewer-a` and `reviewer-b` itself, interpolating both into `code-reviewer.md` when it escalates to the multi-model panel. The single-reviewer default dispatch consumes no config key and gets nothing.
+
 ## When to Request Review
 
 **Mandatory:**
