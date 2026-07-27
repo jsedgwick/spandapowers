@@ -26,7 +26,7 @@ Authoritative behavior is defined in `docs/superpowers/specs/2026-07-24-product-
 - `origin_ref` — the **bare** spec name (spec stage), plan name (plan stage), or the run's plan name (impl — the stamp kind at impl is always `plan`) — no kind word, no quotes; the skill adds those when composing the `origin:` stamp (step 5). At `standalone` it defaults to `manual`. Stays with the skill; used only for the `origin:` stamp — **not** part of the agent prompt.
 - `triage_only` — standalone only; default false. When true, the skill skips the deep pass + digest and enters directly at the sweep (see § "Standalone sweep (self-driven)").
 
-`standalone` is the **user-triggered** mode: the skill may be invoked directly (via the `/product-advisor` slash command or a plain skill request) with no parent. At `standalone`, `artifact_path` is the repo root, there is no `diff_scope`, the agent does a deep pass over the whole `docs/` tree + codebase, and — since no parent owns the invocation — the skill commits its own backlog append (see Parent commit ownership). `advisor_skip` does not apply (the user explicitly asked for it).
+`standalone` is the **user-triggered** mode: the skill may be invoked directly (via the `/product-advisor` slash command or a plain skill request) with no parent. At `standalone`, `artifact_path` is the repo root, there is no `diff_scope`, the agent does a deep pass over the whole `docs/` tree + codebase, and — since no parent owns the invocation — the skill commits its own backlog append (see Parent commit ownership). `advisor_intent` does not apply (the user explicitly asked for it).
 
 ## The backlog file
 

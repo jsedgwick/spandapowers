@@ -41,11 +41,11 @@ digraph when_to_use {
 
 Four things must happen before any Task call is issued (i.e., before "The Process" begins):
 
-1. **Promoted-now launch check (run start, precondition).** At the start of this run, before the other Pre-flight steps, read `docs/superpowers/product-backlog.md` for `promoted-now` items (not relevance-filtered). If any exist, offer to launch one now: list up to 3 (oldest by origin date) plus a "Continue" option in one `AskUserQuestion` call. On a pick, invoke `brainstorming` for that item as the top-level cycle, passing its `PB-NNNN` **and** capturing *this* run's own original invocation (skill + one-line topic — subagent-driven-development plus the plan the user asked to execute) to pass as the `deferred-request` — so launching a promoted item never silently drops the user's original execution request. On "Continue," proceed with the rest of the Pre-flight. This check is INDEPENDENT of `advisor_skip` — it is user-invited follow-through on a prior "brainstorm now" decision, not an advisory prompt. SDD hosts this launch check ONLY — no decision-gate runs here (impl-stage advisor items are logged `undecided` and decided at a later spec/plan run or the standalone sweep).
+1. **Promoted-now launch check (run start, precondition).** At the start of this run, before the other Pre-flight steps, read `docs/superpowers/product-backlog.md` for `promoted-now` items (not relevance-filtered). If any exist, offer to launch one now: list up to 3 (oldest by origin date) plus a "Continue" option in one `AskUserQuestion` call. On a pick, invoke `brainstorming` for that item as the top-level cycle, passing its `PB-NNNN` **and** capturing *this* run's own original invocation (skill + one-line topic — subagent-driven-development plus the plan the user asked to execute) to pass as the `deferred-request` — so launching a promoted item never silently drops the user's original execution request. On "Continue," proceed with the rest of the Pre-flight. This check is INDEPENDENT of `advisor_intent` — it is user-invited follow-through on a prior "brainstorm now" decision, not an advisory prompt. SDD hosts this launch check ONLY — no decision-gate runs here (impl-stage advisor items are logged `undecided` and decided at a later spec/plan run or the standalone sweep).
 
    **Top-level detection.** The check fires ONLY on a user-initiated top-level run. SKIP it entirely when any of the three suppression signals (passed as invocation parameters) is present: (a) this skill was invoked as a downstream transition/sub-step of another Superpowers skill (the common case: writing-plans→SDD at the Execution Handoff); (b) the run carries a `Promoted-from: PB-NNNN` (recursion carve-out — effectively inert here, since the launch offer always invokes `brainstorming` and SDD is never promoted-launched; honor it defensively); (c) the run carries a one-shot `resume-skip` marker (set when the resume path re-invokes subagent-driven-development as the captured original skill — skip the check once). The operative guards for SDD are (a) and (c). See the self-actuating-backlog spec § "When the launch check runs (top-level detection)" in `docs/superpowers/specs/2026-07-24-self-actuating-backlog-design.md`.
-2. **Burndown skip detection (precondition).** Check whether the user has expressed an intent to skip the burndown review for this run (e.g., "skip the burndown for this one"). Treat ambiguous intent ("maybe skip it") as not skipping (conservative default). If a clear skip intent is detected, set `burndown_skip = true`; otherwise leave it unset. (Same wording is used in brainstorming and writing-plans to keep the contract consistent across all three parent skills.)
-3. **Product-advisor skip detection (precondition).** Independently of `burndown_skip`, check whether the user intends to skip the product advisor this run (e.g., "skip the product advisor", "no product ideas this run"). Same detection discipline as `burndown_skip` (conservative default: ambiguous = do not skip). Set `advisor_skip = true` on a clear skip intent; the two flags are independent.
+2. **Burndown intent detection (precondition).** Determine the user's intent for the burndown review this run: `skip` on a clear skip intent (e.g. "skip the burndown for this one"); `force` **only** on an explicit affirmative instruction (e.g. "run the burndown on this"); otherwise `unset`. Treat ambiguous intent ("maybe skip it") as `unset` — the conservative default is not a skip. Pass the value as `burndown_intent`. (Same wording is used in brainstorming and writing-plans to keep the contract consistent across all three parent skills.)
+3. **Product-advisor intent detection (precondition).** Independently of `burndown_intent`, determine the user's intent for the product advisor this run: `skip` on a clear skip intent (e.g. "skip the product advisor", "no product ideas this run"); `force` **only** on an explicit affirmative instruction (e.g. "run the product advisor on this"); otherwise `unset`. Same detection discipline as `burndown_intent` (ambiguous = `unset`, never a skip). Pass the value as `advisor_intent`; the two flags are independent.
 4. **Capture `diff_base` (must occur before any Task tool call is issued — including parallel-dispatch messages).** Verify the working tree is clean (`git status --porcelain` returns empty). If it is not clean:
    - Surface the issue to the user with a brief summary of what's uncommitted (`git status --short`) and prompt: "Working tree is not clean. Commit or stash before continuing? (commit / stash / abort)"
    - If the user chooses commit or stash, wait for them to do so and re-check.
@@ -281,7 +281,7 @@ The final whole-implementation code review (dispatched once after all per-task l
 
 After all per-task implementer/reviewer loops complete and tests pass, and before invoking `finishing-a-development-branch`:
 
-If `burndown_skip` is true (re-check intent here; last-write wins): skip this section.
+If `burndown_intent == skip` (re-check intent here; last-write wins): skip this section.
 
 Otherwise: collect the list of files touched during this SDD run via `git diff --name-only $diff_base HEAD`. Treat the output as a list of paths (one per line; convert to a structured list before passing to burndown-reviews — the orchestrator should not pass a newline-delimited blob).
 
@@ -293,9 +293,9 @@ Otherwise invoke the `burndown-reviews` skill with `stage=impl`, `artifact_path=
 
 After the Burndown Review Pass and before invoking `finishing-a-development-branch`:
 
-If `advisor_skip` is true (re-check intent here; last-write wins): skip this section.
+If `advisor_intent == skip` (re-check intent here; last-write wins): skip this section.
 
-**Derive `diff_paths` here:** run `git diff --name-only $diff_base HEAD` and turn the output into a list. Do not assume the Burndown Review Pass already computed it — that pass is skipped when `burndown_skip` is true, and the two skip flags are independent. (`diff_base` is captured unconditionally in Pre-flight, so it is always available.)
+**Derive `diff_paths` here:** run `git diff --name-only $diff_base HEAD` and turn the output into a list. Do not assume the Burndown Review Pass already computed it — that pass is skipped when `burndown_intent == skip`, or when the burndown was skipped by config, and the two intents are independent. (`diff_base` is captured unconditionally in Pre-flight, so it is always available.)
 
 **If the freshly-derived `diff_paths` is empty** (no files changed this run): skip the product advisor entirely — nothing was built, nothing to advise on.
 
@@ -308,7 +308,7 @@ git add docs/superpowers/product-backlog.md
 git commit -m "docs(product-backlog): capture impl-stage product ideas"
 ```
 
-(Only commit if `docs/superpowers/product-backlog.md` is dirty — a `No suggestions.`, resurface-only, or `advisor_skip` run appends nothing, so there is nothing to commit.)
+(Only commit if `docs/superpowers/product-backlog.md` is dirty — a `No suggestions.`, resurface-only, or `advisor_intent == skip` run appends nothing, so there is nothing to commit.)
 
 ## Integration
 

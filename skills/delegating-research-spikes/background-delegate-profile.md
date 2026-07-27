@@ -47,14 +47,15 @@ burndown-gate overrides govern **your own control flow** directly; there is no
 - the **writing-plans `stage=plan` burndown** — internal, over the spike's own plan;
 - the **SDD `stage=impl` burndown** — over the deliverable research docs.
 
-**Never set `burndown_skip` on either burndown.** Full burndown is retained on
-every internal pass.
+**Never set `burndown_intent = skip` on either burndown.** Full burndown runs on
+every internal pass **unless the resolved `burndown.stages` excludes that stage**
+— which is the user's configuration, not something for you to override.
 
 ### 3.1 Non-burndown gates
 
 | Gate | Action |
 |---|---|
-| **writing-plans / SDD `burndown_skip` detection** | PASSIVE session-intent check (not a blocking prompt/gate). Always resolved by the "Never set `burndown_skip`" rule above — full burndown is retained on every pass. Listed here only so the intercept table is not misread as missing it. |
+| **writing-plans / SDD `burndown_intent` detection** | PASSIVE session-intent check (not a blocking prompt/gate). Always resolved by the "Never set `burndown_intent = skip`" rule above — full burndown runs on every internal pass **unless the resolved `burndown.stages` excludes that stage**, which is the user's configuration, not something for you to override. A `burndown-reviews: skipped by config` return from an internal burndown is **expected behavior, not an anomaly** — do not escalate it, do not retry, and do not set `burndown_intent = force` to work around it. Listed here only so the intercept table is not misread as missing it. |
 | **writing-plans Execution Handoff choice** | Default to **subagent-driven-development**. Do not prompt for the handoff mode. |
 | **writing-plans Scope Check prompt** (may ask the user to decompose the spec into sub-projects) | **Suppress.** Scope was already bounded by the host-side spike-spec burndown — treat the spec as appropriately scoped and proceed without prompting. |
 | **writing-plans plan-phase ambiguities** | For **substantive scope/approach forks only** → ESCALATION `reason=spec-ambiguity`. Anything clearly within the spike spec's authority → **resolve in-band**, do not escalate. (This gate is the source of the `spec-ambiguity` reason.) |
@@ -267,5 +268,6 @@ If any of these is about to happen, STOP and take the mapped action:
   above-authority / irreversible** (§4).
 - **Commit per task** — durable progress, feeds the escalation-log/fallback
   context reconstruction, and ensures deliverables land in `diff_paths` (§8).
-- **Never `burndown_skip`** on any internal burndown (§3).
+- **Never set `burndown_intent = skip`** on any internal burndown (§3) — a
+  config-gated skip is the user's call, not yours to force either way.
 - **Never invoke `finishing-a-development-branch`** — return `DONE` instead (§3.1).

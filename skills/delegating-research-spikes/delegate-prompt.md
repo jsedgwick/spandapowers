@@ -117,7 +117,9 @@ internal burndowns run with a missing/wrong predecessor:
   `writing-plans`** (the `<date>-<spike>-plan.md`) as its `plan_path`
   predecessor, with `diff_base` and `diff_paths` as SDD computes them.
 
-Run full burndown on both internal passes — **never set `burndown_skip`**.
+**Never set `burndown_intent = skip`** on either internal pass. Full burndown runs
+on every internal pass **unless the resolved `burndown.stages` excludes that stage**
+— which is the user's configuration, not something for you to override.
 
 ---
 
