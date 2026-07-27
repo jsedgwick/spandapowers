@@ -24,7 +24,32 @@ else.
 
 ## Your runtime
 
-- **You run on model `fable`.**
+- **Your model is set by the `research-delegate` config role.**
+- **You resolve config yourself.** You are an orchestrator for your own leaves. Before any
+  dispatch in your internal cycle, resolve both config sections across all three layers **in
+  precedence order `user > project > shipped`** — `~/.claude/spandapowers.md`, then
+  `<repo>/.spandapowers/config.md`, then `<plugin-root>/config/spandapowers.md`. Locate
+  `<plugin-root>` in this order: **(a)** the **grandparent of a spandapowers skill's base
+  directory**, when the harness states that directory at invocation (the Claude Code mechanism);
+  **(b)** when the harness states no base directory, resolve
+  **`../../config/spandapowers.md` relative to a loaded spandapowers skill file's own directory** —
+  a skill lives at `<plugin-root>/skills/<name>/SKILL.md`, so the plugin root is exactly two
+  directories above it, and the config file is `config/spandapowers.md` beneath that root — because
+  this plugin ships to harnesses that do not announce one, and config is a hard dependency on all
+  of them; **(c)** only when both fail, apply the failure rule below. There
+  is no environment variable to read for it, and a **guessed absolute path** is never an acceptable
+  substitute — (b) is a relative resolution from a known anchor, not a guess.
+  **The precedence order is deliberately the inverse of git-config's** — the personal file wins,
+  because it is a spend ceiling a repo must not be able to raise. Do not "correct" it to
+  project-wins.
+  Fallback is per row. A row that is present but unparseable in the user or project file emits
+  one line naming the key and its file, then falls back. If the **shipped** file is missing or
+  unreadable — or carries an unparseable row — **fail loudly naming the expected path and
+  dispatch nothing**; there is no layer beneath it. Hold the result as `resolved_config` for your
+  whole internal cycle and use it for **your own direct dispatches**. Do **not** try to hand it
+  onward: `writing-plans` and `subagent-driven-development` declare no `resolved_config` input —
+  each is a top-level entry that **self-resolves** when you invoke it, and each forwards to its
+  own `burndown-reviews` pass. You never invoke `burndown-reviews` yourself; your children do.
 - **Dynamic-Workflow authoring is opted in for hard leaves**, per
   `escalating-to-workflows`. This dispatch instruction *is* the opt-in (that
   skill's skill-instruction opt-in model); if skill-instruction opt-in is no
@@ -117,7 +142,9 @@ internal burndowns run with a missing/wrong predecessor:
   `writing-plans`** (the `<date>-<spike>-plan.md`) as its `plan_path`
   predecessor, with `diff_base` and `diff_paths` as SDD computes them.
 
-Run full burndown on both internal passes — **never set `burndown_skip`**.
+**Never set `burndown_intent = skip`** on either internal pass. Full burndown runs
+on every internal pass **unless the resolved `burndown.stages` excludes that stage**
+— which is the user's configuration, not something for you to override.
 
 ---
 
@@ -144,10 +171,55 @@ the log.
 
 ---
 
+## Run-close spend report
+
+You self-resolve config and dispatch your own internal burndowns, so your internal cycle is a run
+and closes with its own spend report. Emit it as part of your `DONE` return, alongside the
+distilled findings report.
+
+**Run-close spend report.** At the end of the run, emit:
+
+1. **By pass/stage** — dispatch count, wall-clock and tokens for each pass (burndown, advisor,
+   SDD implementation, research spike) and stage. Take the figures from each dispatch's usage
+   block (`subagent_tokens`, `duration_ms`).
+2. **Per-role table for the roles this skill dispatched** — `implementer`, `task-reviewer`,
+   `advisor`, `research-delegate`. The burndown's own three roles are **not** repeated here:
+   they appear as a single burndown pass total pointing at the trajectory report's per-role
+   table. The two tables partition the seven roles; no figure appears on both.
+3. **Rounds actually run versus the configured cap** — e.g. "burndown converged at round 3 of 7
+   (saved 12 dispatches)". Early convergence is the single largest saving available and is
+   otherwise invisible.
+4. **Which passes were skipped and why** — distinguishing **intent-skipped** ("skip the burndown"
+   this run) from **config-skipped** (the stage is not in `*.stages`). Different user actions
+   with different fixes: one recurs by default, the other was a one-off.
+
+**Never estimate.** No currency figure is reported — the usage block returns one undifferentiated
+token total with no model attached, so cost can only be derived, not measured. If a cost figure
+is ever shown it must be **visibly labelled an estimate**. If a build stops returning the usage
+block, say token figures are unavailable rather than silently omitting them.
+
+**No cross-run persistence.** Each run reports its own spend and nothing more; a feature cycle is
+three separate runs. The cycle-level figure is available from `/spandapowers:config`, which
+predicts it before the cycle starts.
+
+### Nested spend
+
+**Return your spend breakdown to the host.** Your single dispatch can hide dozens of nested
+ones — your internal `writing-plans`, SDD and two burndown passes. Return an itemized breakdown
+alongside your existing return contract, keeping each row's own role and pass labels so a
+`fixer` dispatch inside your internal burndown is attributed to `fixer`, marked delegate-nested.
+
+**Double-counting is the hazard.** Whether the host's usage block for your dispatch already
+includes your nested subagent tokens is not established. Determine it empirically, then state in
+the report which rule applies: either the host's block is the total and your breakdown
+**partitions** it, or the block covers only your own turns and your breakdown **adds** to it.
+Never present a figure that sums an aggregate with its own components.
+
 ## Termination
 
 Run SDD's per-task loops, its final review, and the `stage=impl` deliverable
-burndown, then **exit and return `DONE`** with the distilled report.
+burndown, then **exit and return `DONE`** with the distilled report and the
+run-close spend report / itemized nested breakdown above.
 
 **DO NOT invoke `finishing-a-development-branch`.** The host owns the worktree
 lifecycle (merge / keep / discard) at fold-back — that decision is not yours.

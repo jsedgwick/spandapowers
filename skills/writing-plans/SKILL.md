@@ -18,11 +18,19 @@ Assume they are a skilled developer, but know almost nothing about our toolset o
 **Save plans to:** `docs/superpowers/plans/YYYY-MM-DD-<feature-name>.md`
 - (User preferences for plan location override this default)
 
-**Burndown skip detection (precondition).** Before starting plan-writing, check whether the user has expressed an intent to skip the burndown review for this run (e.g., "skip the burndown for this one"). Treat ambiguous intent ("maybe skip it") as not skipping (conservative default). If a clear skip intent is detected, set `burndown_skip = true`; otherwise leave it unset. (Same wording is used in brainstorming and subagent-driven-development to keep the contract consistent across all three parent skills.)
+**Run-start config resolution (precondition).** This skill is the top-level entry for its stage, so it owns *resolution*. Before any dispatch:
 
-**Product-advisor skip detection (precondition).** Independently of `burndown_skip`, check whether the user intends to skip the product advisor this run (e.g., "skip the product advisor", "no product ideas this run"). Same detection discipline as `burndown_skip` (conservative default: ambiguous = do not skip). Set `advisor_skip = true` on a clear skip intent; the two flags are independent.
+1. Resolve both config sections across all three layers in precedence order **user > project > shipped** — `~/.claude/spandapowers.md`, then `<repo>/.spandapowers/config.md`, then `<plugin-root>/config/spandapowers.md`. Locate `<plugin-root>` in this order: **(a)** the **grandparent of this skill's own base directory**, when the harness states that directory at invocation (the Claude Code mechanism, confirmed in `docs/superpowers/plans/2026-07-27-environment-findings.md`); **(b)** when the harness states no base directory, resolve **`../../config/spandapowers.md` relative to the skill file's own directory** — a skill lives at `<plugin-root>/skills/<name>/SKILL.md`, so the plugin root is exactly two directories above it, and the config file is `config/spandapowers.md` beneath that root — because this plugin ships to harnesses that do not announce one, and config is a hard dependency on all of them; **(c)** only when both fail, apply the failure rule that follows. There is no environment variable to read for it, and a **guessed absolute path** is never an acceptable substitute — (b) is a relative resolution from a known anchor, not a guess. Fallback is per row. If the **shipped** file cannot be read by either (a) or (b), fail loudly naming the expected path and dispatch nothing. **A row that is present but unparseable in the *shipped* file is equally fatal — fail loudly naming the key and the file, and dispatch nothing.** It is not a fallback: there is no layer beneath it to fall back to.
+2. **Warn on every fallback, in the optional layers.** A row that is present but unparseable in the user or project file emits one line naming the key and its originating file — `<file>: <key> = "<value>" is unparseable, falling back` — and then falls back to the next layer. A *missing* row does **not** warn: absence from a partial file is normal. This is the same warning `/spandapowers:config` replays, and its text must match that command's.
+3. Hold the result as `resolved_config` for the whole run. Nothing re-reads the files mid-run.
+4. **Compare the resolved `reviewer-a` and `reviewer-b`. If they are equal, emit one warning:** `reviewer-a and reviewer-b both resolve to <model> — cross-model review diversity is disabled. Proceeding as configured.` This step is the **only** site that check lives at.
+5. Forward `resolved_config` to every skill you dispatch that consumes a config key — `burndown-reviews`, `product-advisor`, `delegating-research-spikes`. Dispatches that consume no key get nothing.
 
-**Promoted-now launch check (run start, precondition).** At the start of this run, read `docs/superpowers/product-backlog.md` for `promoted-now` items (not relevance-filtered). If any exist, offer to launch one now: list up to 3 (oldest by origin date) plus a "Continue" option in one `AskUserQuestion` call. On a pick, invoke `brainstorming` for that item as the top-level cycle, passing its `PB-NNNN` **and** capturing *this* run's own original invocation (skill + one-line topic — writing-plans plus the plan request) to pass as the `deferred-request` — so launching a promoted item never silently drops the user's original planning request. On "Continue," proceed with plan-writing. This check is INDEPENDENT of `advisor_skip` — it is user-invited follow-through on a prior "brainstorm now" decision, not an advisory prompt.
+**Burndown intent detection (precondition).** Before starting plan-writing, determine the user's intent for the burndown review this run: `skip` on a clear skip intent (e.g. "skip the burndown for this one"); `force` **only** on an explicit affirmative instruction (e.g. "run the burndown on this"); otherwise `unset`. Treat ambiguous intent ("maybe skip it") as `unset` — the conservative default is not a skip. Pass the value as `burndown_intent`. (Same wording is used in brainstorming and subagent-driven-development to keep the contract consistent across all three parent skills.)
+
+**Product-advisor intent detection (precondition).** Independently of `burndown_intent`, determine the user's intent for the product advisor this run: `skip` on a clear skip intent (e.g. "skip the product advisor", "no product ideas this run"); `force` **only** on an explicit affirmative instruction (e.g. "run the product advisor on this"); otherwise `unset`. Same detection discipline as `burndown_intent` (ambiguous = `unset`, never a skip). Pass the value as `advisor_intent`; the two flags are independent.
+
+**Promoted-now launch check (run start, precondition).** At the start of this run, read `docs/superpowers/product-backlog.md` for `promoted-now` items (not relevance-filtered). If any exist, offer to launch one now: list up to 3 (oldest by origin date) plus a "Continue" option in one `AskUserQuestion` call. On a pick, invoke `brainstorming` for that item as the top-level cycle, passing its `PB-NNNN` **and** capturing *this* run's own original invocation (skill + one-line topic — writing-plans plus the plan request) to pass as the `deferred-request` — so launching a promoted item never silently drops the user's original planning request. On "Continue," proceed with plan-writing. This check is INDEPENDENT of `advisor_intent` — it is user-invited follow-through on a prior "brainstorm now" decision, not an advisory prompt.
 
 **Top-level detection.** The check fires ONLY on a user-initiated top-level run. SKIP it entirely when any of the three suppression signals (passed as invocation parameters) is present: (a) this skill was invoked as a downstream transition/sub-step of another Superpowers skill (the common case: brainstorming→writing-plans at its terminal step); (b) the run carries a `Promoted-from: PB-NNNN` (recursion carve-out — effectively inert here, since the launch offer always invokes `brainstorming` and writing-plans is never promoted-launched; honor it defensively); (c) the run carries a one-shot `resume-skip` marker (set when the resume path re-invokes writing-plans as the captured original skill — skip the check once). The operative guards for writing-plans are (a) and (c). See the self-actuating-backlog spec § "When the launch check runs (top-level detection)" in `docs/superpowers/specs/2026-07-24-self-actuating-backlog-design.md`.
 
@@ -148,25 +156,25 @@ If you find issues, fix them inline. No need to re-review — just fix and move 
 
 After the inline self-review passes, and before the Execution Handoff:
 
-If `burndown_skip` is true (re-check intent here; last-write wins): skip this section.
+If `burndown_intent == skip` (re-check intent here; last-write wins): skip this section.
 
-Otherwise: invoke the `burndown-reviews` skill with `stage=plan`, `artifact_path=<plan file path>`, `predecessor=<spec file path>`, `fixer_model=fable`. Wait for the loop to terminate. The trajectory report is shown to the user as part of its return.
+Otherwise: invoke the `burndown-reviews` skill with `stage=plan`, `artifact_path=<plan file path>`, `predecessor=<spec file path>`, `burndown_intent=<the detected intent>`, and `resolved_config`. Wait for the loop to terminate. The trajectory report is shown to the user as part of its return.
 
 ## Product Advisory Pass
 
 After the Burndown Review Pass and before the Execution Handoff:
 
-If `advisor_skip` is true (re-check intent here; last-write wins): skip this section.
+If `advisor_intent == skip` (re-check intent here; last-write wins): skip this section.
 
-Otherwise: invoke the `product-advisor` skill with `stage=plan`, `artifact_path=<plan file path>`, `backlog_path=docs/superpowers/product-backlog.md`, `origin_ref=<plan name>`. It returns product suggestions (or "no suggestions") plus an eligibility list (prompt bucket + mention bucket). writing-plans has **no separate plan-review gate** — its natural pre-execution pause is the Execution Handoff ("Which approach?"). Hold the eligibility list for that Handoff: it drives one decision question per eligible (prompt-bucket) item per the self-actuating-backlog spec § "The decision question sets", and mentions the mention-bucket items without prompting. This exchange *is* the plan's advisory gate — do not add a second pause.
+Otherwise: invoke the `product-advisor` skill with `stage=plan`, `artifact_path=<plan file path>`, `backlog_path=docs/superpowers/product-backlog.md`, `origin_ref=<plan name>`, `advisor_intent=<the detected intent>`, and `resolved_config`. It returns product suggestions (or "no suggestions") plus an eligibility list (prompt bucket + mention bucket). writing-plans has **no separate plan-review gate** — its natural pre-execution pause is the Execution Handoff ("Which approach?"). Hold the eligibility list for that Handoff: it drives one decision question per eligible (prompt-bucket) item per the self-actuating-backlog spec § "The decision question sets", and mentions the mention-bucket items without prompting. This exchange *is* the plan's advisory gate — do not add a second pause.
 
-After the user responds (and before dispatching the chosen execution skill), apply the FULL decision-outcome set for each eligible item's choice (authoritative table: the self-actuating-backlog spec § "The decision question sets"): fold-in → `status → done` (`resolution: folded into <plan>`) and apply the fold-in edit to the plan; keep-open → `decision → kept-open · <date>` (stays `open`); own-brainstorm → `decision → promoted-now · <date>` ("now") or `promoted · <date>` ("later"), stays `open`; dismiss → `status → wontfix` (`resolution:` the user's reason); defer/undecided ("Ask me later", any "Other"/non-committal answer, or a cancelled question) → no-op, the item's existing `decision:` value is unchanged. Then, only if `docs/superpowers/product-backlog.md` exists and is dirty — whether from an advisor append *or* from your own status transitions just above (a `wontfix`/`done` change on a resurfaced idea dirties the file even when nothing new was appended) — stage and commit it, with any accepted fold-in plan edits, or on its own. On a `No suggestions.` run or when `advisor_skip` was set, nothing was written — skip the commit. All of this happens before dispatching the execution skill. Finally, report the advisor's result line to the user with the fold-in count filled in — `product-advisor: plan, {n} new, {m} resurfaced, {k} folded in` — using the `{n}`/`{m}` the skill returned and the `{k}` you resolved at the Handoff (this completes the skill's step-7 reporting contract, which leaves `{k}` to the parent).
+After the user responds (and before dispatching the chosen execution skill), apply the FULL decision-outcome set for each eligible item's choice (authoritative table: the self-actuating-backlog spec § "The decision question sets"): fold-in → `status → done` (`resolution: folded into <plan>`) and apply the fold-in edit to the plan; keep-open → `decision → kept-open · <date>` (stays `open`); own-brainstorm → `decision → promoted-now · <date>` ("now") or `promoted · <date>` ("later"), stays `open`; dismiss → `status → wontfix` (`resolution:` the user's reason); defer/undecided ("Ask me later", any "Other"/non-committal answer, or a cancelled question) → no-op, the item's existing `decision:` value is unchanged. Then, only if `docs/superpowers/product-backlog.md` exists and is dirty — whether from an advisor append *or* from your own status transitions just above (a `wontfix`/`done` change on a resurfaced idea dirties the file even when nothing new was appended) — stage and commit it, with any accepted fold-in plan edits, or on its own. On any of **three** cases nothing was written, so skip the commit: a `No suggestions.` run; an intent skip (`advisor_intent == skip`); or a **config-gated skip**, where the invoked skill returned its "skipped by config" notice because the stage is not in `advisor.stages`. All of this happens before dispatching the execution skill. Finally, report the advisor's result line to the user with the fold-in count filled in — `product-advisor: plan, {n} new, {m} resurfaced, {k} folded in` — using the `{n}`/`{m}` the skill returned and the `{k}` you resolved at the Handoff (this completes the skill's step-7 reporting contract, which leaves `{k}` to the parent). On a config-gated skip, report the invoked skill's "skipped by config" notice **verbatim, in place of the counted result line** — invent no counts, drive no gate questions, attempt no backlog commit.
 
 ## Execution Handoff
 
 After saving the plan, offer execution choice. Report the plan path as a real absolute path so the user can open it directly: take the plan's repo-relative path and prefix it with the repository root, evaluating `git rev-parse --show-toplevel` and inserting its resolved output (e.g. `/Users/you/src/project/docs/superpowers/plans/2026-01-01-feature.md`). The displayed message must contain the fully-expanded path — never an unexpanded `$(...)`.
 
-If the Product Advisory Pass returned an eligibility list, drive the decisions as part of *this* Handoff — before the execution-choice question — rather than adding a separate prompt: one decision question per eligible (prompt-bucket) item per the self-actuating-backlog spec § "The decision question sets" (option set by `scope-hint`; ≤4 items per `AskUserQuestion` call, the 4 highest-confidence if more are eligible, the rest stay `undecided`), with mention-bucket items mentioned, not prompted. Apply each choice's transition (the decision-outcome set in the Product Advisory Pass section above), perform any fold-in edits to the plan, then commit the backlog if dirty — all before dispatching the execution skill. This exchange is the plan-stage advisory gate. Omit all of this on a `No suggestions.` or `advisor_skip` run.
+If the Product Advisory Pass returned an eligibility list, drive the decisions as part of *this* Handoff — before the execution-choice question — rather than adding a separate prompt: one decision question per eligible (prompt-bucket) item per the self-actuating-backlog spec § "The decision question sets" (option set by `scope-hint`; ≤4 items per `AskUserQuestion` call, the 4 highest-confidence if more are eligible, the rest stay `undecided`), with mention-bucket items mentioned, not prompted. Apply each choice's transition (the decision-outcome set in the Product Advisory Pass section above), perform any fold-in edits to the plan, then commit the backlog if dirty — all before dispatching the execution skill. This exchange is the plan-stage advisory gate. Omit all of this on any of three: a `No suggestions.` run, an intent skip (`advisor_intent == skip`), or a config-gated skip where the invoked skill returned its "skipped by config" notice.
 
 **"Plan complete and saved to `<absolute-path>`. Two execution options:**
 
@@ -176,11 +184,50 @@ If the Product Advisory Pass returned an eligibility list, drive the decisions a
 
 **Which approach?"**
 
+**Before dispatching either execution skill, emit the run-close spend report** — § "Run-Close
+Spend Report" below. It closes *this* run, and the dispatch below begins the next one: hand off
+first and this run's figures are gone. Do not treat the Handoff as complete until the report is
+out.
+
 **If Subagent-Driven chosen:**
+- **First, if you have not already: emit the run-close spend report (§ below).** Then dispatch.
 - **REQUIRED SUB-SKILL:** Use spandapowers:subagent-driven-development
 - Mark the invocation as a **downstream pipeline transition** (suppression signal (a), passed as an invocation parameter) so SDD's run-start `promoted-now` launch check is suppressed — per the self-actuating-backlog spec § "When the launch check runs (top-level detection)". (Dispatching executing-plans needs no marker — it has no launch check.)
 - Fresh subagent per task + two-stage review
 
 **If Inline Execution chosen:**
+- **First, if you have not already: emit the run-close spend report (§ below).** Then dispatch.
 - **REQUIRED SUB-SKILL:** Use spandapowers:executing-plans
 - Batch execution with checkpoints for review
+
+## Run-Close Spend Report
+
+Emit this at the close of *this* run — after the Execution Handoff exchange resolves, and before
+dispatching the chosen execution skill, which begins its own run.
+
+**Run-close spend report.** At the end of the run, emit:
+
+1. **By pass/stage** — dispatch count, wall-clock and tokens for each pass this run actually ran
+   (burndown, advisor) and stage. Take the figures from each dispatch's usage block
+   (`subagent_tokens`, `duration_ms`).
+2. **Per-role table for the roles this skill dispatched** — `advisor`, and only that: writing-plans
+   dispatches no `implementer`, no `task-reviewer` and no `research-delegate`, so those rows have
+   no source here and are **omitted, not emitted empty**. The burndown's own three roles are
+   **not** repeated either: they appear as a single burndown pass total pointing at the trajectory
+   report's per-role table. Between them the two tables cover every role this run dispatched; no
+   figure appears on both.
+3. **Rounds actually run versus the configured cap** — e.g. "burndown converged at round 3 of 7
+   (saved 12 dispatches)". Early convergence is the single largest saving available and is
+   otherwise invisible.
+4. **Which passes were skipped and why** — distinguishing **intent-skipped** ("skip the burndown"
+   this run) from **config-skipped** (the stage is not in `*.stages`). Different user actions
+   with different fixes: one recurs by default, the other was a one-off.
+
+**Never estimate.** No currency figure is reported — the usage block returns one undifferentiated
+token total with no model attached, so cost can only be derived, not measured. If a cost figure
+is ever shown it must be **visibly labelled an estimate**. If a build stops returning the usage
+block, say token figures are unavailable rather than silently omitting them.
+
+**No cross-run persistence.** Each run reports its own spend and nothing more; a feature cycle is
+three separate runs. The cycle-level figure is available from `/spandapowers:config`, which
+predicts it before the cycle starts.

@@ -21,6 +21,14 @@ This does **not** replace brainstorming. It is an *interior* branch a brainstorm
 takes mid-dialogue to de-risk; the brainstorm then resumes and proceeds to its
 normal `writing-plans` terminal on de-risked ground.
 
+## Inputs (provided by the parent skill at invocation)
+
+- `resolved_config` — passed by the invoking parent (`brainstorming`, at its step-4
+  mid-brainstorm de-risk branch). This skill is always a sub-skill, never a top-level entry: it
+  never self-resolves. Absent, fail loudly naming the parent and dispatch nothing.
+- `burndown_intent` — passed by the same parent, forwarded verbatim into this skill's own step-3
+  host burndown.
+
 ## When to use
 
 All three must hold (else stay in ordinary brainstorming):
@@ -44,14 +52,19 @@ The host stays interactive with the user throughout. In order:
    BEFORE the host burndown, and pass it as the burndown predecessor** (mirrors
    brainstorming's checklist step 8).
 3. **Burn down the spike spec on the host** — `burndown-reviews` with
-   `stage=spec`, human present, `.context.md` from step 2 as predecessor.
+   `stage=spec`, human present, `.context.md` from step 2 as predecessor, plus
+   `resolved_config` and `burndown_intent` **forwarded verbatim** from what this
+   skill received from its parent. The spike-spec burndown is part of the host's
+   spec run and inherits its intent and stage gate. Omit either input and
+   `burndown-reviews` fails loudly — the spike run aborts here.
 4. **User approves the spike spec.**
 5. **Verify a clean tree, then provision a dedicated worktree and dispatch.**
    First verify the host's **own** working tree is clean; then provision a
    dedicated worktree on a **non-default branch** (never main/master, so the
    delegate's per-task commits never land on main/master — SDD red-flags impl on
    main/master and the delegate has no user to consent). Dispatch the delegate on
-   model **fable** using `delegate-prompt.md`, doing two distinct things:
+   the resolved **`research-delegate`** model from `resolved_config`, using
+   `delegate-prompt.md`, doing two distinct things:
    **(a) PREPEND** the full `background-delegate-profile.md` contents above the
    prompt; **(b) FILL** the four `{...}` placeholders with concrete values —
    `{spike_spec_path}` (the burned-down spike spec), `{spike_context_path}` (the

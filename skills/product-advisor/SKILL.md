@@ -1,6 +1,6 @@
 ---
 name: product-advisor
-description: "Non-blocking product-lens advisory pass run at Superpowers checkpoints. Dispatched by brainstorming (spec), writing-plans (plan), and subagent-driven-development (impl) AFTER their burndown pass and BEFORE their user-review gate. Dispatches a single product-advisor agent (Fable+light at spec/plan, Opus+deep at impl), reads/writes a persistent product backlog, de-dupes, and surfaces product/functional ideas — fold-in offers at the spec/plan gates, an end-of-run digest at impl. Never edits the artifact, never blocks a run. Also invokable directly by the user (or via the /product-advisor slash command) as a standalone deep pass (Opus) over the whole docs/ tree + codebase."
+description: "Non-blocking product-lens advisory pass run at Superpowers checkpoints. Dispatched by brainstorming (spec), writing-plans (plan), and subagent-driven-development (impl) AFTER their burndown pass and BEFORE their user-review gate. Dispatches a single product-advisor agent (light at spec/plan, deep at impl), reads/writes a persistent product backlog, de-dupes, and surfaces product/functional ideas — fold-in offers at the spec/plan gates, an end-of-run digest at impl. Never edits the artifact, never blocks a run. Also invokable directly by the user (or via the /product-advisor slash command) as a standalone deep pass over the whole docs/ tree + codebase."
 ---
 
 # Product Advisor
@@ -11,7 +11,7 @@ Run a single, non-blocking product-lens pass on the converged artifact. Surface 
 
 **This skill can never block or break a run.** Every failure mode degrades to "skip advisor, note it, continue."
 
-**Announce at start:** "Running product-advisor on the {stage} artifact."
+**Announce at start — but only after the stage gate passes:** "Running product-advisor on the {stage} artifact." Run the stage gate below **first**. A gated-out pass must not announce that it is running and then immediately report that it isn't; on a skip, emit only the one-line skip notice.
 
 ## Spec
 
@@ -25,8 +25,38 @@ Authoritative behavior is defined in `docs/superpowers/specs/2026-07-24-product-
 - `backlog_path` — path to `docs/superpowers/product-backlog.md`
 - `origin_ref` — the **bare** spec name (spec stage), plan name (plan stage), or the run's plan name (impl — the stamp kind at impl is always `plan`) — no kind word, no quotes; the skill adds those when composing the `origin:` stamp (step 5). At `standalone` it defaults to `manual`. Stays with the skill; used only for the `origin:` stamp — **not** part of the agent prompt.
 - `triage_only` — standalone only; default false. When true, the skill skips the deep pass + digest and enters directly at the sweep (see § "Standalone sweep (self-driven)").
+- `advisor_intent` — `skip` | `force` | `unset`, supplied by the invoking parent. `unset` is the
+  conservative default for ambiguous intent; it is not a skip.
+- `resolved_config` — the run-level configuration value. At the three checkpoint-driven stages
+  this is how the skill gets `advisor` and `advisor.stages`; absent, fail loudly naming the
+  parent and dispatch nothing. At `stage=standalone` the skill is the top-level entry and
+  resolves for itself instead, emitting I1's warning on a collapsed pair.
 
-`standalone` is the **user-triggered** mode: the skill may be invoked directly (via the `/product-advisor` slash command or a plain skill request) with no parent. At `standalone`, `artifact_path` is the repo root, there is no `diff_scope`, the agent does a deep pass over the whole `docs/` tree + codebase, and — since no parent owns the invocation — the skill commits its own backlog append (see Parent commit ownership). `advisor_skip` does not apply (the user explicitly asked for it).
+`standalone` is the **user-triggered** mode: the skill may be invoked directly (via the `/product-advisor` slash command or a plain skill request) with no parent. At `standalone`, `artifact_path` is the repo root, there is no `diff_scope`, the agent does a deep pass over the whole `docs/` tree + codebase, and — since no parent owns the invocation — the skill commits its own backlog append (see Parent commit ownership). Neither `advisor_intent` nor `advisor.stages` applies at this stage: invoking the skill directly *is* the explicit request, so `standalone` bypasses both (§ "Stage gate", carve-out).
+
+## Configuration
+
+This skill owns two config keys, both read from `resolved_config`: `advisor` (the model its
+advisor agent dispatches on, at every stage and both depths) and `advisor.stages` (which stages
+the checkpoint-driven pass runs at).
+
+They are never read from a file here and never defaulted inline — the sole exception is
+`stage=standalone`, where this skill is itself the top-level entry and performs the run-start
+resolution below. See `config/spandapowers.md` for the layers and precedence.
+
+**Run-start config resolution (precondition — `stage=standalone` only).** At the three
+checkpoint-driven stages the parent resolves and passes `resolved_config`; at `stage=standalone`
+this skill is itself the top-level entry and owns *resolution*. Before any dispatch:
+
+1. Resolve both config sections across all three layers in precedence order **user > project > shipped** — `~/.claude/spandapowers.md`, then `<repo>/.spandapowers/config.md`, then `<plugin-root>/config/spandapowers.md`. Locate `<plugin-root>` in this order: **(a)** the **grandparent of this skill's own base directory**, when the harness states that directory at invocation (the Claude Code mechanism, confirmed in `docs/superpowers/plans/2026-07-27-environment-findings.md`); **(b)** when the harness states no base directory, resolve **`../../config/spandapowers.md` relative to the skill file's own directory** — a skill lives at `<plugin-root>/skills/<name>/SKILL.md`, so the plugin root is exactly two directories above it, and the config file is `config/spandapowers.md` beneath that root — because this plugin ships to harnesses that do not announce one, and config is a hard dependency on all of them; **(c)** only when both fail, apply the failure rule that follows. There is no environment variable to read for it, and a **guessed absolute path** is never an acceptable substitute — (b) is a relative resolution from a known anchor, not a guess. Fallback is per row. If the **shipped** file cannot be read by either (a) or (b), fail loudly naming the expected path and dispatch nothing. **A row that is present but unparseable in the *shipped* file is equally fatal — fail loudly naming the key and the file, and dispatch nothing.** It is not a fallback: there is no layer beneath it to fall back to.
+2. **Warn on every fallback, in the optional layers.** A row that is present but unparseable in the user or project file emits one line naming the key and its originating file — `<file>: <key> = "<value>" is unparseable, falling back` — and then falls back to the next layer. A *missing* row does **not** warn: absence from a partial file is normal. This is the same warning `/spandapowers:config` replays, and its text must match that command's.
+3. Hold the result as `resolved_config` for the whole run. Nothing re-reads the files mid-run.
+4. **Compare the resolved `reviewer-a` and `reviewer-b`. If they are equal, emit one warning:** `reviewer-a and reviewer-b both resolve to <model> — cross-model review diversity is disabled. Proceeding as configured.` A standalone advisor run dispatches neither reviewer, but the warning is a property of the resolution, not of what the run goes on to dispatch: a user inspecting their config through this entry point must see the same thing every other entry point shows.
+5. **Forward `resolved_config` to nothing.** This skill dispatches only its own advisor agent, whose model comes from the `advisor` role it reads directly.
+
+At the three checkpoint-driven stages, **do not run this block** — consume the passed
+`resolved_config` instead, and fail loudly if it is absent. Re-resolving there would reintroduce
+the second resolution point this design removes.
 
 ## The backlog file
 
@@ -90,14 +120,25 @@ the rest `undecided`.
 
 ## Loop / sequence
 
+**Stage gate (before step 1).** Resolve `advisor.stages` from `resolved_config` and combine with
+`advisor_intent`, same table as the burndown gate: `skip` → return; `force` → run; `unset` → run
+iff `stage` is listed. On a config-gated skip return the one-line notice
+`product-advisor: skipped by config ({stage} not in advisor.stages)` **without reading the
+backlog or dispatching**.
+
+**Carve-out:** `stage=standalone` — the `/product-advisor` slash command and direct user
+invocation — **bypasses both the intent check and `advisor.stages` entirely.** Invoking it *is*
+the explicit request, and explicit intent wins.
+
 1. **Announce:** "Running product-advisor on the {stage} artifact."
 
 2. **Read the backlog.** Parse **all** entries of `backlog_path` (every status: `open`, `wontfix`, `done`) into an internal index of `PB-NNNN` + status + `summary`, for de-dup in step 4. Build `open_backlog` — the **agent-facing subset** — from the `open` + `wontfix` entries (per entry: `PB-NNNN` + status + summary). Missing file → treat as empty (and remember the next ID is `PB-0001`). Determine the next free `PB-NNNN` as one past the highest existing ID.
 
 3. **Dispatch the agent** — single Task call with the `product-advisor` agent:
-   - `stage=spec` or `plan` → `model="fable"`, `depth="light"`
-   - `stage=impl` or `stage=standalone` → `model="opus"`, `depth="deep"`
-   - This stage → model/depth mapping is the **single source of truth**; parents never pass `model`/`depth`.
+   - `stage=spec` or `plan` → the `advisor` model, `depth="light"`
+   - `stage=impl` or `stage=standalone` → the `advisor` model, `depth="deep"`
+   - The stage → **depth** mapping is the single source of truth; parents never pass `depth`.
+     The model comes from the `advisor` config role at every stage.
    - Pass in the prompt: `stage`, `artifact_path`, `open_backlog`, `depth`, `current_date` (and at impl `diff_scope`; standalone passes none). Obtain `current_date` deterministically by running `date +%Y-%m-%d` via Bash (or use a date the parent passed) — never recall it. `origin_ref` stays with the skill (step 5), not the agent.
    - **Failure:** agent crash OR malformed output → retry once; a second consecutive failure → skip advisor for this stage with a one-line notice, and return. Never abort the parent.
    - If the agent returns exactly `No suggestions.` → note "product-advisor: no suggestions". At `spec`/`plan`/`impl`, return (no gate, no write). At `standalone`, do NOT return early: skip the digest but still fall through to the Standalone sweep (§ "Standalone sweep (self-driven)") and its self-commit before returning — a run with nothing new must still offer to triage stale `undecided` items.
@@ -144,6 +185,18 @@ enters directly at this two-pass sweep, then self-commits. All sweep rules
 (passes, eligibility, batching, self-commit) are identical — only the
 deep-pass/digest is skipped. A full standalone run still ends with the sweep as
 before.
+
+### Run-close spend report — `stage=standalone` only
+
+**Run-close spend report — `stage=standalone` only.** A standalone advisor run is real spend and
+must report it: dispatch count, wall-clock and tokens by role and by pass. The three
+checkpoint-driven stages report through their parent instead and add nothing here.
+
+Emit it after the sweep and its self-commit, as the last thing the standalone run does. Take the
+figures from each dispatch's usage block (`subagent_tokens`, `duration_ms`). No currency figure is
+reported; if a cost figure is ever shown it must be **visibly labelled an estimate**. If a build
+stops returning the usage block, say token figures are unavailable rather than silently omitting
+them.
 
 ## Parent commit ownership
 

@@ -109,9 +109,11 @@ git diff {BASE_SHA}..{HEAD_SHA}
 
 ## Escalating a Complex Review
 
-This reviewer is a **Family II (discretionary review-gated) leaf** (see spandapowers:escalating-to-workflows). It emits a verdict, not a pass/fail self-test, so it does **not** use a `BLOCKED` return. Escalate this single-reviewer dispatch to a dynamic Workflow only when the diff is high-blast-radius / large (orchestrator complexity judgment) **or** a single reviewer returns a low-confidence / can't-reconcile signal — not by default.
+This reviewer is a **Family II (discretionary review-gated) leaf** (see spandapowers:escalating-to-workflows). It emits a verdict, not a pass/fail self-test, so it does **not** use a `BLOCKED` return. The orchestrator escalates this single-reviewer dispatch to a dynamic Workflow only when the diff is high-blast-radius / large (its complexity judgment) **or** a single reviewer returns a low-confidence / can't-reconcile signal — not by default.
 
-On escalation: run `parallel()` multi-model reviewers (**Fable + Opus** — a deliberate review-diversity carve-out, the only non-Fable model permitted here) over the same `BASE_SHA..HEAD_SHA` range → judge/reconcile → emit **one merged** severity-categorized verdict in exactly the Output Format above (the single-agent shape). See spandapowers:escalating-to-workflows for the gate and the shaping-agent contract.
+**Escalation is decided by the orchestrator that dispatched you, before your turn — not by you.** If that orchestrator escalated this review, it dispatches the multi-model panel described below, having already substituted `{REVIEWER_A_MODEL}` and `{REVIEWER_B_MODEL}` with the models it resolved from the `reviewer-a` and `reviewer-b` config roles. You do not spawn a Workflow, and you do not decide whether this dispatch should have been one.
+
+The escalated panel: `parallel()` multi-model reviewers (**{REVIEWER_A_MODEL} + {REVIEWER_B_MODEL}** — a deliberate review-diversity carve-out filling the `reviewer-a` and `reviewer-b` config roles; these two are the only models permitted here, and both values are substituted by whichever orchestrator dispatched this template) over the same `BASE_SHA..HEAD_SHA` range → judge/reconcile → emit **one merged** severity-categorized verdict in exactly the Output Format above (the single-agent shape). See spandapowers:escalating-to-workflows for the shaping-agent contract.
 
 ## Example Output
 

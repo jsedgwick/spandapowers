@@ -1,5 +1,36 @@
 # Superpowers Release Notes
 
+## v5.0.8-btc.5 (2026-07-27) — Configurable Models and Limits
+
+### configurable-models-and-limits — model choice and review volume are yours
+
+Every model directive that used to be hardcoded in skill text now comes from a
+configuration surface you own. The same surface controls how much review work
+runs, so the plugin's cost is a setting rather than a property of the prose.
+Config controls how much work runs, never how the work is judged — judgment
+thresholds, retry counts and merge rules stay deliberately non-configurable.
+
+- **Configurable models and review volume.** Model choice and review volume now come from a
+  three-layer configuration surface — `~/.claude/spandapowers.md` (user),
+  `<repo>/.spandapowers/config.md` (project), and the shipped
+  `<plugin-root>/config/spandapowers.md` — resolved per row with **`user > project > shipped`**
+  precedence, so a checked-in project file cannot raise a developer's spend ceiling. Seven model
+  roles and four volume knobs (`burndown.rounds`, `burndown.stages`, `advisor.stages`,
+  `workflow_escalation`) replace every inline model directive in skill text.
+- **Defaults no longer use Fable.** The shipped tiering is `opus` for judgment roles and `sonnet`
+  as the review-diversity second. Fable remains fully supported as a configured value (requires
+  Claude Code >= 2.1.170).
+- **New `/spandapowers:config`.** Prints the merged configuration with per-row provenance,
+  replays resolution warnings, and derives how many dispatches your settings imply per feature
+  cycle. Costs zero subagent dispatches; `scaffold` writes a starter file.
+- **Run spend reports.** Every run now closes with an attribution of dispatch count, wall-clock
+  and tokens by role and by pass, plus rounds-run-versus-cap and why each skipped pass was
+  skipped.
+- **BREAKING:** the `fixer_model` parameter no longer exists. The fixer model comes from the
+  `fixer` config role. Any call site passing `fixer_model=` must drop it.
+
+Spec: `docs/superpowers/specs/2026-07-26-configurable-models-and-limits-design.md`. Plan: `docs/superpowers/plans/2026-07-27-configurable-models-and-limits.md`.
+
 ## v5.0.8-btc.4 (2026-07-24) — Self-Actuating Backlog
 
 ### self-actuating-backlog — decisions come to the user
