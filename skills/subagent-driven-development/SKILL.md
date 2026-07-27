@@ -315,7 +315,7 @@ git add docs/superpowers/product-backlog.md
 git commit -m "docs(product-backlog): capture impl-stage product ideas"
 ```
 
-(Only commit if `docs/superpowers/product-backlog.md` is dirty — a `No suggestions.`, resurface-only, or `advisor_intent == skip` run appends nothing, so there is nothing to commit.)
+(Only commit if `docs/superpowers/product-backlog.md` is dirty — a `No suggestions.` run, a resurface-only run, an intent skip (`advisor_intent == skip`), or a config-gated skip all append nothing, so there is nothing to commit.)
 
 ## Integration
 
