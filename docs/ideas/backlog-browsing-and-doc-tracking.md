@@ -14,6 +14,18 @@ on 2026-07-27 against real repos. Treat it as established; do not re-derive it.*
    is a large part of why nobody browses.
 2. **It surfaces both** product-backlog items (`PB-NNNN`) **and whole documents**, in one
    place. Two nouns, one command. A separate `/docs` command is not wanted.
+3. **Storage stays markdown-in-repo.** Linear was considered and deferred — I am not using it
+   yet, though I might. Do not design a storage abstraction for it. The file being canonical
+   is what lets subagents `Read` a path with no auth, no network, inside a worktree, and in
+   headless/cron runs where an interactively-authenticated MCP may be absent; it is also what
+   makes the backlog diff in PRs. If Linear is adopted later, the migration is a **one-way
+   projection** — a standalone script that reads `product-backlog.md` and pushes to Linear —
+   which needs no forethought and no change to spandapowers. Build for the file, plainly.
+
+   The one genuine advantage Linear would have is **cross-repo**: I have four repos with four
+   separate backlogs and no view across them. `/backlog` does not solve that unless it learns
+   to read sibling repos, which is worth considering as scope but is not a reason to move
+   storage.
 
 Everything else below is open.
 
