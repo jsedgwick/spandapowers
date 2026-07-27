@@ -31,10 +31,12 @@ else.
   `<repo>/.spandapowers/config.md`, then `<plugin-root>/config/spandapowers.md`. Locate
   `<plugin-root>` in this order: **(a)** the **grandparent of a spandapowers skill's base
   directory**, when the harness states that directory at invocation (the Claude Code mechanism);
-  **(b)** when the harness states no base directory, locate `config/spandapowers.md` **relative to
-  a loaded spandapowers skill file's own location** — it sits two directories above that skill's
-  own directory — because this plugin ships to harnesses that do not announce one, and config is a
-  hard dependency on all of them; **(c)** only when both fail, apply the failure rule below. There
+  **(b)** when the harness states no base directory, resolve
+  **`../../config/spandapowers.md` relative to a loaded spandapowers skill file's own directory** —
+  a skill lives at `<plugin-root>/skills/<name>/SKILL.md`, so the plugin root is exactly two
+  directories above it, and the config file is `config/spandapowers.md` beneath that root — because
+  this plugin ships to harnesses that do not announce one, and config is a hard dependency on all
+  of them; **(c)** only when both fail, apply the failure rule below. There
   is no environment variable to read for it, and a **guessed absolute path** is never an acceptable
   substitute — (b) is a relative resolution from a known anchor, not a guess.
   **The precedence order is deliberately the inverse of git-config's** — the personal file wins,

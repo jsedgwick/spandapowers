@@ -101,11 +101,13 @@ No teardown: this case writes nothing.
 
 The project file lives in a disposable scratch repo, so it needs **no teardown** beyond discarding that repo — do not apply the home-directory backup ceremony to it. The *user* file this case writes at steps 2 and 5 is already covered by the bracket opened in the round-count override case; do not open a second bracket.
 
-1. In a scratch repo, create `.spandapowers/config.md` setting `burndown.rounds` to `7`.
-2. Add a user file setting it to `2`. Run a burndown. **Expected: 2** — the user file wins.
-3. Remove the `burndown.rounds` row from the user file. Run again. **Expected: 7** — the project file is honored.
-4. Remove the project file. Run again. **Expected: the shipped default.**
-5. Confirm per-row partiality: a user file changing only `burndown.rounds` still inherits the project file's model rows.
+**All three layers must carry DISTINCT values**, or the case cannot detect a broken layer: an implementation that ignores the project file entirely would pass a `project = 7` / `shipped = 7` setup at every step. Use user `2`, project `5`, shipped `7` (the default).
+
+1. In a scratch repo, create `.spandapowers/config.md` setting `burndown.rounds` to `5` — deliberately **not** the shipped `7`.
+2. Add a user file setting it to `2`. Run a burndown. **Expected: 2** — the user file wins over both layers beneath it.
+3. Confirm per-row partiality *while the project file still exists*: the user file sets only `burndown.rounds`, so its model rows must come from the project file (or shipped, if the project file sets none). Check `/spandapowers-config`'s provenance column shows `user` for `burndown.rounds` and `project`/`shipped` for the model rows.
+4. Remove the `burndown.rounds` row from the user file. Run again. **Expected: 5** — the project file is honored. (This is the step that would fail if the project layer were ignored; it cannot be confused with the shipped default.)
+5. Remove the project file. Run again. **Expected: 7**, the shipped default.
 6. **Cleanup:** `rm -f ~/.claude/spandapowers.md` and discard the scratch repo. The bracket stays open for the cases below.
 
 ## Case: missing shipped config fails loudly

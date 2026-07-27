@@ -16,10 +16,15 @@ shipped**, exactly as a run start would and using the same rules:
 2. `<repo>/.spandapowers/config.md` — project, optional
 3. `<plugin-root>/config/spandapowers.md` — shipped defaults
 
-Locate the plugin root as the **grandparent of a spandapowers skill's base directory** — the
-harness states that directory whenever a skill is invoked, and the `using-superpowers` bootstrap
-normally puts one in context at session start. **If none is in context, invoke any spandapowers
-skill to obtain one** rather than guessing a path.
+Locate the plugin root exactly as the run-start resolvers do, in this order: **(a)** the
+**grandparent of a spandapowers skill's base directory**, when the harness states that directory —
+the `using-superpowers` bootstrap normally puts one in context at session start; **(b)** when none
+is stated, resolve **`../../config/spandapowers.md` relative to a loaded spandapowers skill file's
+own directory** — a skill lives at `<plugin-root>/skills/<name>/SKILL.md`, so the plugin root is
+two directories above it; **(c)** only when both fail, fail loudly naming the expected path.
+
+**Do not invoke a skill just to obtain a base directory** — that would start a real run and break
+this command's zero-dispatch contract. Step (b) exists precisely so you never need to.
 
 Do **not** rely on `$CLAUDE_PLUGIN_ROOT`. It is set for hook execution; it was measured **unset**
 in a skill's tool environment and in a dispatched subagent (Claude Code 2.1.220 — see
@@ -101,7 +106,8 @@ knowing.
 
 ## Availability
 
-`commands/` is excluded from the downstream Codex plugin, so this slash command is a Claude Code
-surface. **The portable path is the plain-language affordance** — "show me my config", "what
+`commands/` is excluded from the downstream **Codex** plugin, but `.cursor-plugin/plugin.json`
+does ship it — so this command is not Claude-Code-only, and its resolution steps above must work
+wherever it lands. **The portable path is the plain-language affordance** — "show me my config", "what
 settings am I running" — documented in `config/spandapowers.md` and the README, which ship
 everywhere. An agent on any harness can perform the same resolve-and-print on request.
