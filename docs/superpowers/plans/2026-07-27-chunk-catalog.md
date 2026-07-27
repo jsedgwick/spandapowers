@@ -1,0 +1,1429 @@
+# Chunk Catalog Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use spandapowers:subagent-driven-development (recommended) or spandapowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Ship the chunk *catalog* — auto-discovery of logical codebase chunks, developer-approved charters, a generated index, and a zero-dispatch staleness print — with no review machinery at all.
+
+**Architecture:** A new top-level skill `spandapowers:chunk-reviews` plus its slash command. This plan implements only the two invocations that need no burndown loop: the bare print (reads charters + `git log`, writes nothing, zero dispatches) and `catalog` (one `Task` dispatch that proposes a whole-repo partition, drafts every charter, and commits on approval). The review invocations are stubbed with an explicit not-yet-implemented notice.
+
+**Tech Stack:** Markdown skill/agent/command files (this plugin has no runtime — skills are instructions the model executes). Verification is a zero-dependency POSIX shell script of structural assertions, plus manual-verification procedures with fixtures, matching `tests/burndown-reviews/` and `tests/product-advisor/`.
+
+---
+
+## Scope
+
+This is **plan 1 of 3** against `docs/superpowers/specs/2026-07-27-post-hoc-chunk-reviews-design.md`. The spec is 1360 lines and decomposes into three independently-shippable pieces; this plan is the first.
+
+**In scope:** §2 entire (discovery, partition, glob dialect, exclusions, chunk names, catalog files, approval, re-cataloging, splits/merges); §3's charter template and § Generation; §4's staleness predicate and sort key **only** as the print consumes them; §1's invocation grammar, name rule and catalog-lookup rule; §7's `research-delegate` row edit.
+
+**Explicitly out of scope — plans 2 and 3:**
+
+| deferred | belongs to | why not here |
+|---|---|---|
+| `burndown.chunk_rounds`, its Recognized-values row, `commands/config.md` projection | plan 2 | It bounds a loop this plan does not build. |
+| All five `skills/burndown-reviews/SKILL.md` edits, and every §4 round mechanic | plan 2 | No loop here. |
+| `agents/burndown-reviewer.md`, `agents/burndown-fixer.md` edits | plan 2 | Nothing dispatches them here. |
+| The worktree, `chunk_base`, gitignore remediation, the two `using-git-worktrees` edits | plan 2 | Cataloging happens in the main tree; no worktree is cut. |
+| Ledger *writing*, `<name>.unresolved.md` | plan 2 | This plan defines the `## Review history` format and *reads* it; nothing writes a line yet. |
+| `--stale` sweep, baseline matrix, confirmation, bounds, aborts | plan 3 | |
+| All eleven `skills/product-advisor/SKILL.md` and six `agents/product-advisor.md` edits, §6 entire | plan 3 | |
+| `reviewer-a` row edit in `config/spandapowers.md` | plan 2 | It names the gateless verify gate, which does not exist yet. |
+
+**What "done" looks like:** a developer runs `/spandapowers:chunk-reviews catalog`, approves a proposed partition of this repo into 8–12 charters, and can then run `/spandapowers:chunk-reviews` at any time to see which chunks have drifted — all before a single reviewer dispatch exists.
+
+---
+
+## File Structure
+
+| file | responsibility |
+|---|---|
+| `skills/chunk-reviews/SKILL.md` | **create.** The whole skill: config resolution, invocation dispatch, catalog invariants, discovery, approval, print, re-catalog. |
+| `commands/chunk-reviews.md` | **create.** Slash-command entry point; invokes the skill and nothing else, per the `commands/product-advisor.md` pattern. |
+| `config/spandapowers.md` | **modify.** One row edit: `research-delegate` gains the discovery firing site. |
+| `tests/chunk-reviews/structure.test.sh` | **create.** Zero-dependency POSIX shell assertions that each required edit landed. Runnable in CI-free form, like `tests/brainstorm-server/windows-lifecycle.test.sh`. |
+| `tests/chunk-reviews/MANUAL-VERIFICATION.md` | **create.** Behavioral procedures — discovery quality, disjointness rejection, print correctness. |
+| `tests/chunk-reviews/fixtures/` | **create.** Charter and catalog fixtures the procedures reference. |
+
+`docs/superpowers/chunks/` is **not** created by this plan — it is created at runtime by the first `catalog` run. Committing an empty directory would make the print's "missing catalog" branch untestable.
+
+**Why one skill file and not several.** The spec's catalog half is one coherent responsibility with one entry point. Splitting it across files would mean the model loading two documents to answer one invocation, and the repo's existing skills are all single-file. If it grows unwieldy when plans 2 and 3 land, that is the moment to split — not before.
+
+---
+
+## Task 1: Test harness and command entry point
+
+**Files:**
+- Create: `tests/chunk-reviews/structure.test.sh`
+- Create: `commands/chunk-reviews.md`
+
+- [ ] **Step 1: Write the failing test**
+
+Create `tests/chunk-reviews/structure.test.sh`:
+
+```sh
+#!/bin/sh
+# Structural assertions for the chunk-reviews catalog.
+# Zero dependencies: POSIX sh + grep. Run from the repo root:
+#   sh tests/chunk-reviews/structure.test.sh
+# Exits 0 if every assertion passes, 1 otherwise.
+
+fails=0
+
+assert_file() {
+  if [ -f "$1" ]; then
+    echo "ok       file exists: $1"
+  else
+    echo "NOT OK   file missing: $1"
+    fails=$((fails + 1))
+  fi
+}
+
+# assert_grep <file> <extended-regex> <description>
+assert_grep() {
+  if [ ! -f "$1" ]; then
+    echo "NOT OK   $3 (file missing: $1)"
+    fails=$((fails + 1))
+    return
+  fi
+  if grep -Eq "$2" "$1"; then
+    echo "ok       $3"
+  else
+    echo "NOT OK   $3"
+    fails=$((fails + 1))
+  fi
+}
+
+# --- Task 1: command entry point -------------------------------------------
+assert_file "commands/chunk-reviews.md"
+assert_grep "commands/chunk-reviews.md" '^description:' \
+  "command file has a frontmatter description"
+assert_grep "commands/chunk-reviews.md" 'spandapowers:chunk-reviews' \
+  "command file invokes the chunk-reviews skill"
+
+echo
+if [ "$fails" -eq 0 ]; then
+  echo "All assertions passed."
+  exit 0
+fi
+echo "$fails assertion(s) failed."
+exit 1
+```
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `sh tests/chunk-reviews/structure.test.sh`
+
+Expected: FAIL — three lines beginning `NOT OK`, ending `3 assertion(s) failed.` and exit status 1. Confirm with `echo $?`.
+
+- [ ] **Step 3: Write the command file**
+
+Create `commands/chunk-reviews.md`:
+
+```markdown
+---
+description: "Review a logical chunk of the codebase post-hoc: catalog the repo into charter-anchored chunks, and print which chunks have drifted since their last review. Cataloging costs one dispatch; the staleness print costs none."
+---
+
+Invoke the `spandapowers:chunk-reviews` skill, passing the argument verbatim.
+
+| argument | behavior |
+|---|---|
+| *(none)* | Print the catalog with staleness. Reads only; **zero dispatches**. |
+| `catalog` | Run or re-run auto-discovery, then present the catalog and every drafted charter for approval. **One dispatch.** |
+| `<name>` | Review the named chunk. |
+| `--stale`, `--stale <N>`, `--stale --max-dispatches <D>` | Review stale chunks, bounded. |
+
+The skill handles everything — this command only routes. Do not add commit logic here: the skill owns its own path-scoped commit of `docs/superpowers/chunks/`.
+
+Plain-language equivalents ("what's stale?", "catalog this repo", "review the burndown subsystem") reach the same skill and are the supported path on harnesses without slash commands.
+```
+
+- [ ] **Step 4: Run test to verify it passes**
+
+Run: `sh tests/chunk-reviews/structure.test.sh`
+
+Expected: PASS — three `ok` lines, `All assertions passed.`, exit status 0.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add tests/chunk-reviews/structure.test.sh commands/chunk-reviews.md
+git commit -m "feat(chunk-reviews): command entry point and structural test harness"
+```
+
+---
+
+## Task 2: Skill skeleton, frontmatter, and invocation grammar
+
+**Files:**
+- Create: `skills/chunk-reviews/SKILL.md`
+- Modify: `tests/chunk-reviews/structure.test.sh` (append assertions)
+
+- [ ] **Step 1: Write the failing test**
+
+Append to `tests/chunk-reviews/structure.test.sh`, immediately before the `echo` that precedes the summary block:
+
+```sh
+# --- Task 2: skill skeleton and invocation grammar -------------------------
+assert_file "skills/chunk-reviews/SKILL.md"
+assert_grep "skills/chunk-reviews/SKILL.md" '^name: chunk-reviews$' \
+  "skill frontmatter declares the plural name"
+assert_grep "skills/chunk-reviews/SKILL.md" '^description:' \
+  "skill has a frontmatter description"
+assert_grep "skills/chunk-reviews/SKILL.md" 'no such chunk' \
+  "uncataloged <name> stops the run with a named error"
+assert_grep "skills/chunk-reviews/SKILL.md" 'zero dispatches' \
+  "bare invocation is documented as zero-dispatch"
+```
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `sh tests/chunk-reviews/structure.test.sh`
+
+Expected: FAIL — five new `NOT OK` lines, `5 assertion(s) failed.`
+
+- [ ] **Step 3: Write the skill skeleton**
+
+Create `skills/chunk-reviews/SKILL.md`:
+
+````markdown
+---
+name: chunk-reviews
+description: "Post-hoc review of a logical chunk of the codebase, on demand and unattended. Catalogs the repo into charter-anchored chunks, tracks review debt per chunk, and prints which chunks have drifted since their last review. Top-level skill — never dispatched by brainstorming, writing-plans or subagent-driven-development. Cataloging costs one dispatch; the staleness print costs none."
+---
+
+# Chunk Reviews
+
+## Overview
+
+Review a **chunk** — a charter-anchored region of the codebase — rather than a diff. Every existing
+burndown stage is diff- or artifact-scoped and structurally cannot see problems that live in the
+*accumulation*: a subsystem grown across ten cycles where every individual diff was correct and the
+thing they add up to is incoherent.
+
+This skill is **top-level**, a peer of `brainstorming` / `writing-plans` /
+`subagent-driven-development`, and is never dispatched by them.
+
+**Announce at start:** "Using chunk-reviews to {print the catalog | catalog the repo | review
+{name}}." The announcement is unconditional — there is no gate to pass first.
+
+## Spec
+
+Authoritative behavior is `docs/superpowers/specs/2026-07-27-post-hoc-chunk-reviews-design.md`.
+This file is the operational checklist; consult the spec for the why and the edge cases.
+
+**Implementation status.** The catalog half is implemented. The review invocations are not yet
+built — see § Invocations.
+
+## Invocations
+
+| invocation | behavior | dispatches |
+|---|---|---|
+| *(no args)* | print the catalog with staleness | **zero dispatches** |
+| `catalog` | run or re-run auto-discovery, then approve | 1 |
+| `<name>` | review one chunk | *not yet implemented* |
+| `--stale`, `--stale <N>`, `--stale --max-dispatches <D>` | review stale chunks, bounded | *not yet implemented* |
+
+Plain-language equivalents ("what's stale?", "catalog this repo") resolve to the same behaviors,
+for harnesses without slash commands.
+
+**On a not-yet-implemented invocation**, print exactly:
+
+```
+chunk-reviews: reviewing is not implemented yet — this build ships the catalog only.
+Available now: `/spandapowers:chunk-reviews` (staleness print) and
+`/spandapowers:chunk-reviews catalog`.
+```
+
+and dispatch nothing. Do not partially attempt a review, and do not fall back to the print: a
+developer who asked to review a chunk has not asked to be shown a table instead.
+
+**`<name>` must already be in the approved catalog.** It is a lookup, not a definition. If
+`docs/superpowers/chunks/<name>.md` does not exist, stop with:
+
+```
+no such chunk: <name> — run /spandapowers:chunk-reviews catalog first
+```
+
+and dispatch nothing. There is nowhere else for a chunk's globs to come from, and no way to check
+them against the partition invariant without the rest of the catalog in hand. Naming a chunk is a
+cataloging operation, and cataloging is what carries the developer's approval. This check runs
+*before* the not-yet-implemented notice, so a typo is reported as a typo.
+
+## Order of operations
+
+1. **Resolve config** (§ Run-start config resolution) — every invocation, including the print.
+2. **Route** on the argument, per the table above.
+3. For `catalog`: § Discovery → § Approval.
+4. For the bare print: § The staleness print.
+````
+
+Leave the file ending there for now; later tasks append the referenced sections.
+
+- [ ] **Step 4: Run test to verify it passes**
+
+Run: `sh tests/chunk-reviews/structure.test.sh`
+
+Expected: PASS — eight `ok` lines total, `All assertions passed.`
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add skills/chunk-reviews/SKILL.md tests/chunk-reviews/structure.test.sh
+git commit -m "feat(chunk-reviews): skill skeleton and invocation grammar"
+```
+
+---
+
+## Task 3: Run-start config resolution
+
+**Files:**
+- Modify: `skills/chunk-reviews/SKILL.md` (append section)
+- Modify: `tests/chunk-reviews/structure.test.sh`
+
+- [ ] **Step 1: Write the failing test**
+
+Append before the summary block:
+
+```sh
+# --- Task 3: run-start config resolution -----------------------------------
+assert_grep "skills/chunk-reviews/SKILL.md" 'user > project > shipped' \
+  "config resolution states the precedence order"
+assert_grep "skills/chunk-reviews/SKILL.md" 'cross-model review diversity is disabled' \
+  "collapsed-pair warning text matches the other entry points"
+assert_grep "skills/chunk-reviews/SKILL.md" 'is unparseable, falling back' \
+  "fallback warning text matches /spandapowers:config"
+assert_grep "skills/chunk-reviews/SKILL.md" 'research-delegate' \
+  "config resolution names the role discovery dispatches on"
+```
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `sh tests/chunk-reviews/structure.test.sh`
+
+Expected: FAIL — four new `NOT OK` lines.
+
+- [ ] **Step 3: Append the section**
+
+Append to `skills/chunk-reviews/SKILL.md`:
+
+````markdown
+## Run-start config resolution
+
+This skill is a top-level entry, so it **owns** resolution. It runs on every invocation including
+the zero-dispatch print — a print that reported a different resolved config from the run it
+precedes would be worse than no print.
+
+1. Resolve both config sections across all three layers in precedence order
+   **user > project > shipped** — `~/.claude/spandapowers.md`, then
+   `<repo>/.spandapowers/config.md`, then `<plugin-root>/config/spandapowers.md`. Locate
+   `<plugin-root>` as: **(a)** the grandparent of this skill's own base directory, when the harness
+   states one at invocation; **(b)** otherwise `../../config/spandapowers.md` relative to this
+   file's own directory — a skill lives at `<plugin-root>/skills/<name>/SKILL.md`, so the plugin
+   root is exactly two directories above it. A guessed absolute path is never acceptable. If the
+   **shipped** file cannot be read by either, fail loudly naming the expected path and dispatch
+   nothing. A row present but unparseable in the *shipped* file is equally fatal — fail loudly
+   naming the key and the file. There is no layer beneath it to fall back to.
+2. **Warn on every fallback, in the optional layers.** A row present but unparseable in the user or
+   project file emits one line — `<file>: <key> = "<value>" is unparseable, falling back` — and
+   falls back. A *missing* row does not warn: absence from a partial file is normal. This text must
+   match `/spandapowers:config`'s exactly.
+3. Hold the result as `resolved_config` for the whole run. Nothing re-reads the files mid-run.
+4. **Compare the resolved `reviewer-a` and `reviewer-b`. If equal, emit one warning:**
+   `reviewer-a and reviewer-b both resolve to <model> — cross-model review diversity is disabled.
+   Proceeding as configured.` This run dispatches neither reviewer, but the warning is a property of
+   the resolution, not of what the run goes on to dispatch: a developer inspecting their config
+   through this entry point must see what every other entry point shows.
+
+**Which keys this skill actually reads.** Only `research-delegate` from `## models`, at the
+discovery dispatch (§ Discovery). Nothing else in this build consumes a config key — the print
+consumes none at all. Resolution still happens in full, because the warnings above are the point.
+
+**Forwarding.** Nothing is forwarded in this build: no sub-skill is invoked. When the review
+invocations land, `resolved_config` is forwarded to `burndown-reviews` and `product-advisor`, and
+they must never re-resolve.
+````
+
+- [ ] **Step 4: Run test to verify it passes**
+
+Run: `sh tests/chunk-reviews/structure.test.sh`
+
+Expected: PASS — twelve `ok` lines.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add skills/chunk-reviews/SKILL.md tests/chunk-reviews/structure.test.sh
+git commit -m "feat(chunk-reviews): run-start config resolution"
+```
+
+---
+
+## Task 4: Glob dialect, chunk names, and reserved words
+
+**Files:**
+- Modify: `skills/chunk-reviews/SKILL.md`
+- Modify: `tests/chunk-reviews/structure.test.sh`
+
+- [ ] **Step 1: Write the failing test**
+
+Append before the summary block:
+
+```sh
+# --- Task 4: glob dialect and chunk names ----------------------------------
+assert_grep "skills/chunk-reviews/SKILL.md" ':\(glob\)' \
+  "glob dialect is pinned to git pathspec :(glob) magic"
+assert_grep "skills/chunk-reviews/SKILL.md" 'split on commas' \
+  "paths: splitting rule is stated"
+assert_grep "skills/chunk-reviews/SKILL.md" 'leading-wildcard' \
+  "leading-wildcard globs are rejected by explicit rule"
+assert_grep "skills/chunk-reviews/SKILL.md" '\[a-z0-9\]\+\(-\[a-z0-9\]\+\)\*' \
+  "chunk-name pattern is stated"
+assert_grep "skills/chunk-reviews/SKILL.md" 'unassigned' \
+  "the unassigned bucket is named"
+for w in index unassigned catalog stale; do
+  assert_grep "skills/chunk-reviews/SKILL.md" "\`$w\`" \
+    "reserved name documented: $w"
+done
+```
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `sh tests/chunk-reviews/structure.test.sh`
+
+Expected: FAIL — nine new `NOT OK` lines.
+
+- [ ] **Step 3: Append the section**
+
+Append to `skills/chunk-reviews/SKILL.md`:
+
+````markdown
+## Catalog invariants
+
+These rules bind discovery, the approval check, and every later consumer. Discovery proposes; this
+section is what the proposal is checked against before anything is written.
+
+### One glob dialect, used by every consumer
+
+A charter's `paths:` strings are **git pathspecs with `:(glob)` magic**: matched against
+repo-relative paths, with `*` never crossing `/` and `**` crossing it. The `paths:` line is
+**split on commas**, each element trimmed of surrounding whitespace; an element containing a
+literal comma is double-quoted.
+
+Every consumer uses that one matcher over that one splitting — discovery, the file-level partition,
+the disjointness check, and the staleness predicate's `git log … -- <globs>`.
+
+Pinning it is not pedantry. `git log`'s *default* pathspec has `*` crossing `/`, so without a named
+dialect the same string means one thing to the staleness predicate and another to the partition,
+and a catalog that passes the disjointness check filters `git log` differently.
+
+### Leading-wildcard globs are rejected by explicit rule
+
+A pattern whose **first path segment contains a wildcard** — `**/*.test.js`, `*.md` — is refused at
+catalog time, naming the pattern and the chunk. It can match at any depth anywhere in the tree and
+therefore overlaps every other chunk by construction.
+
+State this as a rule even though the disjointness procedure below *also* rejects such a glob as a
+side effect (its literal prefix is empty, and the empty string is a prefix of everything). A
+rejection nobody can explain reads as a bug in the check.
+
+### Chunk names
+
+A chunk name is **lowercase kebab-case** — `[a-z0-9]+(-[a-z0-9]+)*` — because it appears in a
+filename, a commit message and the advisor's `origin:` stamp, and needs a character set safe in all
+three.
+
+Four names are **reserved**, and discovery rejects all four as it rejects any name failing the
+pattern:
+
+| name | why |
+|---|---|
+| `index` | collides with the generated `INDEX.md` in the same directory (and on a case-insensitive filesystem, `INDEX.md` itself) |
+| `unassigned` | it is the bucket name |
+| `catalog` | a bare-word subcommand, so a chunk so named would be unreachable |
+| `stale` | guards defensively against a bare `--stale` |
+````
+
+- [ ] **Step 4: Run test to verify it passes**
+
+Run: `sh tests/chunk-reviews/structure.test.sh`
+
+Expected: PASS — twenty-one `ok` lines.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add skills/chunk-reviews/SKILL.md tests/chunk-reviews/structure.test.sh
+git commit -m "feat(chunk-reviews): glob dialect, chunk names, reserved words"
+```
+
+---
+
+## Task 5: The partition, exclusions, and the disjointness procedure
+
+**Files:**
+- Modify: `skills/chunk-reviews/SKILL.md`
+- Modify: `tests/chunk-reviews/structure.test.sh`
+
+- [ ] **Step 1: Write the failing test**
+
+Append before the summary block:
+
+```sh
+# --- Task 5: partition, exclusions, disjointness ---------------------------
+assert_grep "skills/chunk-reviews/SKILL.md" 'exactly one chunk' \
+  "partition rule is stated"
+assert_grep "skills/chunk-reviews/SKILL.md" 'docs/superpowers/chunks/\*\*' \
+  "chunks directory is excluded from the partition"
+assert_grep "skills/chunk-reviews/SKILL.md" 'product-backlog\.md' \
+  "the backlog is excluded from the partition"
+assert_grep "skills/chunk-reviews/SKILL.md" 'literal prefix' \
+  "disjointness procedure uses literal-prefix normalization"
+assert_grep "skills/chunk-reviews/SKILL.md" 'fixer_writable_paths' \
+  "the read-only path set is derived and named"
+```
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `sh tests/chunk-reviews/structure.test.sh`
+
+Expected: FAIL — five new `NOT OK` lines.
+
+- [ ] **Step 3: Append the section**
+
+Append to `skills/chunk-reviews/SKILL.md`, continuing § Catalog invariants:
+
+````markdown
+### Coverage is a partition
+
+**Every tracked file belongs to exactly one chunk**, with an explicit `unassigned` bucket for files
+matching none — except the excluded set below, which is outside the partition entirely.
+
+Overlapping chunks would mean the same file reviewed twice and, worse, two fixers editing it in
+separate runs under conflicting charters. Without a partition, "what does no chunk cover?" is
+unanswerable. With it, coverage is auditable and `unassigned` is a visible, shrinking to-do rather
+than a silent gap.
+
+**Discovery that cannot place a file does not invent a chunk for it** — it puts the file in
+`unassigned`.
+
+#### Excluded from the partition
+
+A total partition over *every* tracked file would sweep this system's own control plane into some
+chunk's globs, and a path-scoped fixer could then rewrite an approved charter or the generated
+index. So the partition is over tracked files **minus** this set:
+
+| path | disposition |
+|---|---|
+| `docs/superpowers/chunks/**` | Charters are developer-approved input; `INDEX.md` is generated. Neither is review subject matter, neither may ever be a fixer target. **Discovery must not propose a chunk matching these paths**, and they are not listed in `unassigned`. |
+| `docs/superpowers/product-backlog.md` | `product-advisor` owns every write to it; a fixer editing it would corrupt the de-dup index. |
+
+Two further paths are **inside** the partition but **never fixer-writable**:
+
+| path | disposition |
+|---|---|
+| `docs/superpowers/specs/**` | Assigned to the chunk whose code each spec governs, so a reviewer can see spec-vs-code drift — a real incoherence and exactly what this design exists to catch. But a spec is an approved design record and the predecessor input every other burndown stage depends on; an unattended fixer must not rewrite one. |
+| `docs/superpowers/plans/**` | Same reasoning: assigned for visibility, read-only to the fixer. |
+
+This gives two path sets, both derived from the charter:
+
+- `chunk_paths` — what the reviewers see.
+- `fixer_writable_paths` — `chunk_paths` minus the read-only set; what a fixer may edit.
+
+**Both are computed and recorded at catalog time**, even though nothing in this build consumes
+`fixer_writable_paths`. Deriving it here is what makes it a property of the approved catalog rather
+than something a later run invents.
+
+#### Disjointness is checked over globs, not only over files
+
+A file-level check is necessary and not sufficient: two chunks can hold overlapping glob patterns
+that no currently-tracked file happens to match, and the overlap stays invisible until a file lands
+in it — including a file created later, with no re-catalog in between.
+
+Discovery must therefore verify that **no two chunks' glob sets can match a common path**, *before*
+the file-level partition is computed, by this stated procedure rather than by judgement:
+
+1. Normalize each glob to its **literal prefix** — everything up to its first wildcard character —
+   plus a wildcard tail.
+2. Treat two globs as **overlapping** if either literal prefix is a prefix of the other.
+3. **Reject the catalog on any overlap**, naming both chunks and both globs.
+4. **Reject on any glob the normalization cannot handle**, naming it.
+
+Erring toward rejection costs one re-catalog; accepting an overlap costs the invariant.
+
+Worked examples, for the avoidance of doubt:
+
+| glob A | glob B | prefixes | verdict |
+|---|---|---|---|
+| `skills/burndown-reviews/**` | `skills/chunk-reviews/**` | `skills/burndown-reviews/`, `skills/chunk-reviews/` | disjoint |
+| `skills/**` | `skills/chunk-reviews/**` | `skills/`, `skills/chunk-reviews/` | **overlap** — A's prefix is a prefix of B's |
+| `agents/burndown-*.md` | `agents/product-advisor.md` | `agents/burndown-`, `agents/product-advisor.md` | disjoint |
+| `**/*.test.js` | anything | `` (empty) | **rejected** — leading wildcard, empty prefix |
+
+#### A file matching two chunks at run start stops the run
+
+If a file matching two chunks' globs is observed at run start, **stop**, naming the file and both
+chunks, and direct the developer to re-catalog. Do not resolve it by picking a chunk: the
+no-contention guarantee the review loop will rest on assumes this invariant, and silently assigning
+the file would leave that guarantee quietly false.
+````
+
+- [ ] **Step 4: Run test to verify it passes**
+
+Run: `sh tests/chunk-reviews/structure.test.sh`
+
+Expected: PASS — twenty-six `ok` lines.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add skills/chunk-reviews/SKILL.md tests/chunk-reviews/structure.test.sh
+git commit -m "feat(chunk-reviews): partition, exclusions, glob disjointness procedure"
+```
+
+---
+
+## Task 6: The discovery dispatch
+
+**Files:**
+- Modify: `skills/chunk-reviews/SKILL.md`
+- Modify: `tests/chunk-reviews/structure.test.sh`
+
+- [ ] **Step 1: Write the failing test**
+
+Append before the summary block:
+
+```sh
+# --- Task 6: discovery dispatch --------------------------------------------
+assert_grep "skills/chunk-reviews/SKILL.md" 'one direct .Task. dispatch' \
+  "discovery is one direct Task dispatch"
+assert_grep "skills/chunk-reviews/SKILL.md" 'delegating-research-spikes' \
+  "discovery explicitly does not route through the spike skill"
+assert_grep "skills/chunk-reviews/SKILL.md" 'general-purpose' \
+  "discovery names the agent type"
+assert_grep "skills/chunk-reviews/SKILL.md" 'git log --name-only' \
+  "co-change signal names its command"
+assert_grep "skills/chunk-reviews/SKILL.md" '30 tracked files' \
+  "size budget is numeric"
+assert_grep "skills/chunk-reviews/SKILL.md" 'one chunk per 15' \
+  "target chunk count is numeric"
+```
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `sh tests/chunk-reviews/structure.test.sh`
+
+Expected: FAIL — six new `NOT OK` lines.
+
+- [ ] **Step 3: Append the section**
+
+Append to `skills/chunk-reviews/SKILL.md`:
+
+````markdown
+## Discovery
+
+The cataloging pass is **one direct `Task` dispatch** — a `general-purpose` agent on the model
+configured for the `research-delegate` role. It reads broadly and returns a proposed catalog.
+
+**It does not go through `delegating-research-spikes`.** `research-delegate` is a *model role* in
+the config's `## models` table, not an agent and not that skill. Routing discovery through the spike
+skill would buy a spike spec, its own burndown, and a user approval gate that lands mid-run — three
+things this pass does not want, at a cost far above the one dispatch budgeted here. One dispatch
+means one dispatch.
+
+### The four signals
+
+1. **Directory structure** — the skeleton. On its own it is wrong: `skills/burndown-reviews/` is not
+   the burndown chunk.
+2. **Git co-change coupling** — files that historically land in the same commit belong together,
+   from a single `git log --name-only` pass at no dispatch cost. This is the signal that finds real
+   boundaries: `skills/burndown-reviews/`, the two burndown agents, that subsystem's design spec and
+   `tests/burndown-reviews/` change together and *are* one chunk despite living in five directories.
+   Structure alone would never see that.
+3. **Governing specs** — each spec in `docs/superpowers/specs/` maps to the files its cycle touched,
+   giving a feature-area partition to cross-check against.
+4. **A size budget the agent can actually evaluate.** "Too large for one reviewer context" is not a
+   measurement, so the budget is numeric:
+
+   | | target | hard cap |
+   |---|---|---|
+   | per chunk | ≤ 30 tracked files **or** ≤ 250 KB | 60 files **or** 500 KB — above which the chunk **must** be split |
+   | chunk count | one chunk per 15–25 tracked files | — |
+
+   For this repo's ~200 tracked files that is **8–12 chunks**. The numbers are approximate on
+   purpose: they exist so two runs produce comparable catalogs.
+
+### What the dispatch must return
+
+For each proposed chunk: `name`, `paths` (globs), `purpose`, `invariants`, `non-goals`,
+`governing specs`, a proposed `verify` command or the literal `none`, an optional `setup` command,
+and its **file count and byte total**. Plus the `unassigned` list.
+
+The file count and byte total are not decoration — they go into the approval prompt, so the
+developer can see a chunk that busted the budget rather than taking the agent's word that it did not.
+
+### Checking the proposal before showing it
+
+Run § Catalog invariants against the returned proposal **before** presenting anything:
+chunk-name pattern and reserved words, leading-wildcard rejection, glob-level disjointness, the
+excluded set, then the file-level partition and the `unassigned` remainder.
+
+**A proposal that fails any check is not shown for approval.** Report which rule failed and on
+which chunks, and re-dispatch discovery once with that failure quoted back to it. If the second
+proposal also fails, stop and report both failures — do not present a catalog you know violates an
+invariant, and do not silently repair it, because the repair would be the one part of the catalog
+the developer never approved.
+````
+
+- [ ] **Step 4: Run test to verify it passes**
+
+Run: `sh tests/chunk-reviews/structure.test.sh`
+
+Expected: PASS — thirty-two `ok` lines.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add skills/chunk-reviews/SKILL.md tests/chunk-reviews/structure.test.sh
+git commit -m "feat(chunk-reviews): discovery dispatch, signals, and size budget"
+```
+
+---
+
+## Task 7: The charter template and its drafting
+
+**Files:**
+- Modify: `skills/chunk-reviews/SKILL.md`
+- Modify: `tests/chunk-reviews/structure.test.sh`
+
+- [ ] **Step 1: Write the failing test**
+
+Append before the summary block:
+
+```sh
+# --- Task 7: charter template ----------------------------------------------
+assert_grep "skills/chunk-reviews/SKILL.md" '^## Review history$' \
+  "charter template includes the Review history heading"
+assert_grep "skills/chunk-reviews/SKILL.md" '^- verify: ' \
+  "charter template includes the verify field"
+assert_grep "skills/chunk-reviews/SKILL.md" '^- setup: ' \
+  "charter template includes the setup field"
+assert_grep "skills/chunk-reviews/SKILL.md" 'no review-time generation path' \
+  "charters are drafted only inside cataloging"
+```
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `sh tests/chunk-reviews/structure.test.sh`
+
+Expected: FAIL — four new `NOT OK` lines.
+
+- [ ] **Step 3: Append the section**
+
+Append to `skills/chunk-reviews/SKILL.md`:
+
+````markdown
+## The charter
+
+`docs/superpowers/chunks/<name>.md`:
+
+```markdown
+# <name>
+
+- paths: <glob>, <glob>, …   # git pathspecs, :(glob) semantics; comma-split
+- verify: <command> | none
+- setup: <command>            # optional; run before verify in a fresh worktree
+- governing specs: <path>, …
+
+## Purpose
+<what this chunk is for>
+
+## Invariants
+<things that must stay true>
+
+## Non-goals
+<what this chunk deliberately does not do>
+
+## Review history
+- 2026-07-27 · base a1b2c3d · converged r2 · 0 unresolved
+```
+
+**`## Review history` is written by a chunk review, which this build does not have.** A freshly
+catalogued charter carries the heading with **no entries beneath it**. That is not a placeholder:
+§ The staleness print treats an empty history as *never reviewed*, which is exactly right for a
+chunk nobody has reviewed. Do not seed a fake entry.
+
+`verify` and `setup` are recorded now and consumed by the review loop later. Discovery proposes
+them; `verify: none` is a legitimate and, in this repo, common value — there is no universal test
+runner here, so most chunks will carry it.
+
+### Generation
+
+**Charters are drafted inside the cataloging pass. There is no review-time generation path.**
+
+For each chunk it proposes, the discovery agent resolves the globs, reads the code, derives
+governing specs from `git log` over those paths cross-referenced against `docs/superpowers/specs/`,
+and drafts the **complete** charter body — purpose, invariants, non-goals, not just boundaries.
+
+Every charter goes into the single kickoff approval batch. On approval all are written and
+committed together.
+
+A review therefore **reads** an approved charter and prompts nothing — not merely every *later*
+review, but every review there is. A mid-run approval path would break the walk-away constraint at
+the first chunk of the first sweep, which is why the § Invocations lookup rule refuses an
+uncataloged name rather than offering to catalog it on the spot.
+````
+
+- [ ] **Step 4: Run test to verify it passes**
+
+Run: `sh tests/chunk-reviews/structure.test.sh`
+
+Expected: PASS — thirty-six `ok` lines.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add skills/chunk-reviews/SKILL.md tests/chunk-reviews/structure.test.sh
+git commit -m "feat(chunk-reviews): charter template and drafting rules"
+```
+
+---
+
+## Task 8: Approval, the path-scoped commit, and INDEX.md
+
+**Files:**
+- Modify: `skills/chunk-reviews/SKILL.md`
+- Modify: `tests/chunk-reviews/structure.test.sh`
+
+- [ ] **Step 1: Write the failing test**
+
+Append before the summary block:
+
+```sh
+# --- Task 8: approval, commit, INDEX.md ------------------------------------
+assert_grep "skills/chunk-reviews/SKILL.md" 'git add docs/superpowers/chunks/' \
+  "the catalog commit is path-scoped"
+assert_grep "skills/chunk-reviews/SKILL.md" 'dirty main tree' \
+  "a dirty main tree at kickoff is addressed"
+assert_grep "skills/chunk-reviews/SKILL.md" 'INDEX\.md' \
+  "INDEX.md is specified"
+assert_grep "skills/chunk-reviews/SKILL.md" 'stores no staleness figure' \
+  "INDEX.md stores no commits-since"
+assert_grep "skills/chunk-reviews/SKILL.md" 'full charter' \
+  "approval covers full charter bodies"
+```
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `sh tests/chunk-reviews/structure.test.sh`
+
+Expected: FAIL — five new `NOT OK` lines.
+
+- [ ] **Step 3: Append the section**
+
+Append to `skills/chunk-reviews/SKILL.md`:
+
+````markdown
+## Approval
+
+The developer approves the catalog **once**, in the main tree, and it is committed there.
+
+**The approval covers full charter content, not just boundaries.** The single prompt presents each
+proposed chunk's name, globs, file count, byte total and coverage *and* its complete drafted charter
+body, for every chunk. That is what makes "developer-approved" true, and what will later let a sweep
+run unattended across ten chunks the developer never individually opened: no chunk is left
+drafted-but-unapproved for its first review to resolve, which would stop the first sweep at every
+chunk to ask.
+
+The cost is a heavy prompt, and this is the right place for it — the developer is present, and
+charter quality is the single largest determinant of finding quality.
+
+Present the `unassigned` list in the same prompt. It is not a failure; it is the visible remainder,
+and a developer who sees forty unassigned files may want a re-catalog before approving.
+
+### The commit is path-scoped
+
+```bash
+git add docs/superpowers/chunks/
+git commit -m "docs(chunks): catalog <N> chunks"
+```
+
+**`git add` names that directory and nothing else**, so a **dirty main tree** at kickoff is
+**tolerated, not a precondition failure**. The run never stages the developer's unrelated work in
+flight. This is the only main-tree write this build performs, ever.
+
+Never use `git commit -a` here. It would stage exactly the in-flight work the paragraph above just
+declared safe to hold.
+
+## INDEX.md
+
+`docs/superpowers/chunks/INDEX.md` is **generated, never hand-edited**. It carries, per chunk: name,
+globs, the one-line purpose, and the last-reviewed SHA and date copied from that charter's
+`## Review history`. Plus the `unassigned` list.
+
+**It stores no staleness figure.** A stored `commits-since` would be wrong one commit after it was
+written. The point of recording a SHA is that the count is recoverable from it, so **commits-since
+is computed at print time**, per chunk. That is what makes the derived-from-charters claim true:
+`INDEX.md` holds no independently-mutable state, so it cannot drift.
+
+Shape:
+
+```markdown
+# Chunk catalog
+
+Generated by `/spandapowers:chunk-reviews catalog`. Do not hand-edit.
+
+| chunk | globs | purpose | last reviewed |
+|---|---|---|---|
+| `burndown-reviews` | `skills/burndown-reviews/**`, `agents/burndown-*.md` | The multi-model review loop and its two agents | never |
+| `product-advisor` | `skills/product-advisor/**`, `agents/product-advisor.md` | Product-lens advisory pass and the backlog | `a1b2c3d` · 2026-07-27 |
+
+## Unassigned
+
+- `scripts/bump-version.sh`
+- `gemini-extension.json`
+```
+
+`last reviewed` reads `never` for a charter with an empty `## Review history`.
+
+**`INDEX.md` is written at exactly two moments**, each already owning a commit: here, at catalog
+approval in the main tree; and later, by a chunk review rewriting its own row on its branch. The
+print never writes it — see § The staleness print.
+````
+
+- [ ] **Step 4: Run test to verify it passes**
+
+Run: `sh tests/chunk-reviews/structure.test.sh`
+
+Expected: PASS — forty-one `ok` lines.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add skills/chunk-reviews/SKILL.md tests/chunk-reviews/structure.test.sh
+git commit -m "feat(chunk-reviews): approval, path-scoped commit, and INDEX.md"
+```
+
+---
+
+## Task 9: The staleness predicate, sort key, and the zero-dispatch print
+
+**Files:**
+- Modify: `skills/chunk-reviews/SKILL.md`
+- Modify: `tests/chunk-reviews/structure.test.sh`
+
+- [ ] **Step 1: Write the failing test**
+
+Append before the summary block:
+
+```sh
+# --- Task 9: staleness predicate and the print -----------------------------
+assert_grep "skills/chunk-reviews/SKILL.md" 'invert-grep' \
+  "staleness predicate excludes the review's own commits"
+assert_grep "skills/chunk-reviews/SKILL.md" 'basic-regex' \
+  "the BRE dependency of the --grep pattern is stated"
+assert_grep "skills/chunk-reviews/SKILL.md" 'never writes' \
+  "the print is stated to write nothing"
+assert_grep "skills/chunk-reviews/SKILL.md" 'descending commit count' \
+  "sort key is stated"
+assert_grep "skills/chunk-reviews/SKILL.md" 'maximally stale' \
+  "never-reviewed chunks sort first"
+```
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `sh tests/chunk-reviews/structure.test.sh`
+
+Expected: FAIL — five new `NOT OK` lines.
+
+- [ ] **Step 3: Append the section**
+
+Append to `skills/chunk-reviews/SKILL.md`:
+
+````markdown
+## Staleness
+
+**Stale is a predicate, not a judgement call.** A chunk is stale iff
+
+```bash
+git log --oneline --invert-grep --grep='^chunk-review(' <last-reviewed-sha>..HEAD -- <globs>
+```
+
+returns **at least one commit**.
+
+**That pattern relies on `--grep`'s default basic-regex semantics**, where the unescaped `(` in
+`^chunk-review(` is a literal character. Adding `-E` or `-P` turns it into a group opener and the
+filter silently stops matching, so either flag requires re-escaping the pattern first.
+
+**The `--invert-grep` exclusion is what will let a sweep converge, and it is not optional.** The
+ledger records the state *before* a review, while the merge that delivers the ledger line also
+delivers that chunk's round commits — which post-date that SHA and, by construction, touch
+`chunk_paths`, the only place a fixer may edit. Without the exclusion every reviewed chunk would
+re-read stale the instant its branch merged, and a second sweep would re-review everything at full
+cost to find nothing changed.
+
+It is safe because chunks cannot contend for files, so a `chunk-review(` commit reachable through
+*another* chunk's globs cannot exist. The one residue is a **squash merge**, which rewrites those
+commits under a developer-authored subject the filter will not match: that chunk re-reads stale and
+costs one extra review — an error in the safe direction.
+
+**There is no threshold.** A threshold would need its own config key, would have to be justified
+against ten different chunk sizes, and would hide exactly the chunks that changed a little and broke
+a lot.
+
+A chunk with **no `## Review history` entries has never been reviewed, is maximally stale, and sorts
+first** — ahead of every chunk with a SHA, regardless of counts. In this build that is every chunk.
+
+**Sort key: descending commit count** from that same `git log`, ties breaking on the older
+last-reviewed date. That count is the number the print shows, so the order is visibly the ordering
+the developer just read. Ordering by calendar days would put a quiet chunk ahead of a churning one;
+by lines changed would rank a bulk rename above a subtle rewrite.
+
+## The staleness print
+
+The bare invocation. **It reads, computes and prints. The print never writes** — it regenerates
+nothing and commits nothing.
+
+A read-only command that writes is a trap, and a zero-dispatch print that dirties the developer's
+tree is worse than no print. In particular: if `INDEX.md` is stale or inconsistent with the
+charters, **say so and name `catalog` as the fix** — do not quietly regenerate it.
+
+Procedure:
+
+1. Read `docs/superpowers/chunks/INDEX.md` and every `<name>.md` beside it.
+2. If the directory does not exist, print
+   `no catalog yet — run /spandapowers:chunk-reviews catalog` and stop.
+3. For each chunk, compute commits-since with § Staleness's predicate.
+4. Sort by the § Staleness sort key.
+5. Print.
+
+Output shape:
+
+```
+Chunk catalog — 9 chunks, 3 stale
+
+  chunk                 last reviewed        commits since
+  burndown-reviews      never                          — (never reviewed)
+  product-advisor       a1b2c3d · 2026-07-20          14
+  chunk-reviews         e4f5a6b · 2026-07-25           2
+  using-git-worktrees   c7d8e9f · 2026-07-26           0
+
+Unassigned: 2 files (scripts/bump-version.sh, gemini-extension.json)
+```
+
+Chunks with zero commits-since are listed too — "nothing has drifted" is information, and a print
+that hides the healthy chunks makes the catalog look smaller than it is.
+
+**Costs zero dispatches**, the same posture as `/spandapowers:config`.
+````
+
+- [ ] **Step 4: Run test to verify it passes**
+
+Run: `sh tests/chunk-reviews/structure.test.sh`
+
+Expected: PASS — forty-six `ok` lines.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add skills/chunk-reviews/SKILL.md tests/chunk-reviews/structure.test.sh
+git commit -m "feat(chunk-reviews): staleness predicate, sort key, zero-dispatch print"
+```
+
+---
+
+## Task 10: Re-cataloging, splits, merges, and ledger inheritance
+
+**Files:**
+- Modify: `skills/chunk-reviews/SKILL.md`
+- Modify: `tests/chunk-reviews/structure.test.sh`
+
+- [ ] **Step 1: Write the failing test**
+
+Append before the summary block:
+
+```sh
+# --- Task 10: re-cataloging ------------------------------------------------
+assert_grep "skills/chunk-reviews/SKILL.md" 'diffs against the existing catalog' \
+  "re-catalog diffs rather than replacing"
+assert_grep "skills/chunk-reviews/SKILL.md" 'retire' \
+  "splits and merges retire charters"
+assert_grep "skills/chunk-reviews/SKILL.md" 'inherited from' \
+  "split ledger inheritance annotation is specified"
+assert_grep "skills/chunk-reviews/SKILL.md" 'oldest' \
+  "merge inherits the oldest last-reviewed SHA"
+```
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `sh tests/chunk-reviews/structure.test.sh`
+
+Expected: FAIL — four new `NOT OK` lines.
+
+- [ ] **Step 3: Append the section**
+
+Append to `skills/chunk-reviews/SKILL.md`:
+
+````markdown
+## Re-cataloging
+
+`catalog` on a repo that already has one **diffs against the existing catalog** and proposes
+additions, splits and merges. It never silently replaces it, and it **never rewrites an approved
+charter's body**.
+
+Files that appear and match no chunk land in `unassigned` and are flagged in the proposal.
+
+A chunk whose globs and body are unchanged is not re-presented — the prompt is already heavy, and
+re-approving unchanged charters trains the developer to skim it.
+
+### Splits and merges retire charters; they do not rewrite them
+
+A split supersedes one charter and a merge combines two, so "proposes splits and merges" and "never
+rewrites an approved charter" coexist only under one definition:
+
+- A **split** of `foo` into `foo-core` and `foo-cli` is a **retirement plus two new charters** —
+  presented and approved exactly like an addition. On approval the successors are written and
+  `foo.md` is **deleted in the same commit**, so git holds the old charter and nothing is edited in
+  place.
+- A **merge** is the same operation with the arrows reversed.
+
+### Ledger inheritance
+
+`## Review history` is the sole staleness input, so a successor with an empty history would read as
+never-reviewed and send the next sweep to re-review work just done. Inheritance is therefore stated,
+not left to chance:
+
+| operation | rule |
+|---|---|
+| **split** | each child's history opens with the parent's **most recent** entry, copied verbatim and annotated `(inherited from foo)`. Both children correctly start at the parent's last-reviewed SHA — that commit really did cover both glob sets. |
+| **merge** | the successor inherits the **oldest** last-reviewed SHA among its inputs, annotated with which input it came from. The newest would silently mark the less-reviewed half fresh; the oldest over-reports staleness, costing one review and hiding none. |
+
+**Older entries are not copied.** They are in git, and staleness needs only the most recent line.
+
+The commit is path-scoped exactly as § Approval specifies, and covers the writes and the deletion
+together.
+````
+
+- [ ] **Step 4: Run test to verify it passes**
+
+Run: `sh tests/chunk-reviews/structure.test.sh`
+
+Expected: PASS — fifty `ok` lines.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add skills/chunk-reviews/SKILL.md tests/chunk-reviews/structure.test.sh
+git commit -m "feat(chunk-reviews): re-cataloging, splits, merges, ledger inheritance"
+```
+
+---
+
+## Task 11: Name the discovery firing site in the config docs
+
+**Files:**
+- Modify: `config/spandapowers.md`
+- Modify: `tests/chunk-reviews/structure.test.sh`
+
+This is the **only** config change in this plan. `burndown.chunk_rounds` and the `reviewer-a` row
+belong to plan 2 — both describe a loop that does not exist yet.
+
+- [ ] **Step 1: Write the failing test**
+
+Append before the summary block:
+
+```sh
+# --- Task 11: config role documentation ------------------------------------
+assert_grep "config/spandapowers.md" 'chunk-catalog discovery' \
+  "research-delegate row names the discovery firing site"
+```
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `sh tests/chunk-reviews/structure.test.sh`
+
+Expected: FAIL — one new `NOT OK` line.
+
+- [ ] **Step 3: Edit the role table**
+
+In `config/spandapowers.md`, find this row in the **What each role dispatches** table:
+
+```
+| `research-delegate` | the background research-spike delegate |
+```
+
+Replace it with:
+
+```
+| `research-delegate` | the background research-spike delegate, and the chunk-catalog discovery pass |
+```
+
+That table is where a developer checks what a model choice buys them, and discovery is a second
+firing site for the role — the only one that is not a research spike.
+
+- [ ] **Step 4: Run test to verify it passes**
+
+Run: `sh tests/chunk-reviews/structure.test.sh`
+
+Expected: PASS — fifty-one `ok` lines.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add config/spandapowers.md tests/chunk-reviews/structure.test.sh
+git commit -m "docs(config): research-delegate also dispatches chunk-catalog discovery"
+```
+
+---
+
+## Task 12: Manual-verification procedures and fixtures
+
+**Files:**
+- Create: `tests/chunk-reviews/MANUAL-VERIFICATION.md`
+- Create: `tests/chunk-reviews/fixtures/overlapping-globs-catalog.md`
+- Create: `tests/chunk-reviews/fixtures/reviewed-charter.md`
+- Modify: `tests/chunk-reviews/structure.test.sh`
+
+- [ ] **Step 1: Write the failing test**
+
+Append before the summary block:
+
+```sh
+# --- Task 12: manual verification ------------------------------------------
+assert_file "tests/chunk-reviews/MANUAL-VERIFICATION.md"
+assert_file "tests/chunk-reviews/fixtures/overlapping-globs-catalog.md"
+assert_file "tests/chunk-reviews/fixtures/reviewed-charter.md"
+```
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `sh tests/chunk-reviews/structure.test.sh`
+
+Expected: FAIL — three new `NOT OK` lines.
+
+- [ ] **Step 3a: Write the overlapping-globs fixture**
+
+Create `tests/chunk-reviews/fixtures/overlapping-globs-catalog.md`:
+
+```markdown
+# Fixture: a catalog that must be rejected
+
+Two chunks whose globs overlap at the glob level while no currently-tracked file matches both.
+The disjointness procedure must reject this catalog, naming both chunks and both globs.
+
+## chunk: skills-all
+- paths: skills/**
+
+## chunk: chunk-reviews
+- paths: skills/chunk-reviews/**
+
+Expected rejection: `skills/` is a literal prefix of `skills/chunk-reviews/`.
+
+## chunk: tests-everywhere
+- paths: **/*.test.js
+
+Expected rejection: leading wildcard — first path segment contains a wildcard, empty literal prefix.
+```
+
+- [ ] **Step 3b: Write the reviewed-charter fixture**
+
+Create `tests/chunk-reviews/fixtures/reviewed-charter.md`:
+
+```markdown
+# sample-chunk
+
+- paths: skills/sample/**, agents/sample-*.md
+- verify: none
+- setup:
+- governing specs: docs/superpowers/specs/2026-01-01-sample-design.md
+
+## Purpose
+A fixture chunk used to exercise the staleness print against a non-empty review history.
+
+## Invariants
+- The print must read the most recent Review history line, not the first.
+
+## Non-goals
+- This fixture is not a real chunk of this repo and must never be catalogued.
+
+## Review history
+- 2026-07-01 · base 1111111 · converged r2 · 0 unresolved
+- 2026-07-20 · base 2222222 · did not converge in 3 rounds · 4 unresolved
+```
+
+- [ ] **Step 3c: Write the procedures**
+
+Create `tests/chunk-reviews/MANUAL-VERIFICATION.md`:
+
+````markdown
+# Chunk Catalog Manual Verification
+
+The structural assertions in `structure.test.sh` prove the skill *says* the right things. These
+procedures prove it *does* them. Procedure 1 costs one subagent dispatch; the rest cost none.
+
+Run from the repo root.
+
+## Procedure 1: Discovery produces a plausible catalog (1 dispatch)
+
+1. Confirm no catalog exists: `ls docs/superpowers/chunks/` should fail.
+2. Fresh session with superpowers loaded. Prompt: `/spandapowers:chunk-reviews catalog`
+
+Expected:
+- Exactly **one** subagent dispatch. More than one means discovery was routed through a skill
+  rather than dispatched directly — a regression against § Discovery.
+- Between **8 and 12** proposed chunks for this repo (~200 tracked files).
+- Every proposed chunk shows a **file count and byte total**, and none exceeds 60 files or 500 KB.
+- At least one chunk spans **more than one top-level directory** — if every chunk is exactly one
+  directory, the co-change signal is not being used and the catalog is structure-only.
+- **No proposed chunk matches `docs/superpowers/chunks/**` or `product-backlog.md`.**
+- The approval prompt shows **full charter bodies** — purpose, invariants and non-goals for every
+  chunk — not just names and globs.
+- `unassigned` is present, even if empty.
+
+Regression if: more than one dispatch; any chunk over the hard cap; any excluded path proposed; or
+the prompt shows boundaries without charter bodies.
+
+3. Approve. Then verify the commit is path-scoped:
+
+```bash
+git show --stat HEAD
+```
+
+Expected: only files under `docs/superpowers/chunks/`. **Any other path in that commit is a
+regression** — re-run with a deliberately dirty main tree (`echo x >> README.md`) to confirm the
+dirty file is not staged.
+
+## Procedure 2: Disjointness rejection (0 dispatches)
+
+Using `fixtures/overlapping-globs-catalog.md` as the proposal, ask the model to run § Catalog
+invariants' disjointness procedure against it.
+
+Expected: rejection naming
+- `skills-all` vs `chunk-reviews` — `skills/` is a literal prefix of `skills/chunk-reviews/`
+- `tests-everywhere` — leading wildcard, empty literal prefix
+
+Regression if either passes, or if the rejection cites a reason other than the literal-prefix rule.
+
+## Procedure 3: The print reads the latest history line (0 dispatches)
+
+1. `mkdir -p /tmp/chunk-print && cp tests/chunk-reviews/fixtures/reviewed-charter.md /tmp/chunk-print/`
+2. Ask the model to run § The staleness print's procedure against that charter.
+
+Expected: last-reviewed reads **`2222222` · 2026-07-20** — the *most recent* line, not the first.
+Reading `1111111` is a regression and would under-report staleness on every re-catalogued chunk.
+
+## Procedure 4: The print writes nothing (0 dispatches)
+
+1. With a catalog present and a clean tree, run `/spandapowers:chunk-reviews`.
+2. `git status --porcelain`
+
+Expected: **empty**. Any modification — especially to `INDEX.md` — is a regression against
+"the print never writes."
+
+3. Now corrupt the index: `echo "| bogus | | | |" >> docs/superpowers/chunks/INDEX.md`
+4. Run the print again.
+
+Expected: it **reports** the inconsistency and names `catalog` as the fix. It must not silently
+regenerate `INDEX.md`.
+
+## Procedure 5: Uncataloged name is refused (0 dispatches)
+
+Run `/spandapowers:chunk-reviews no-such-thing`.
+
+Expected: exactly `no such chunk: no-such-thing — run /spandapowers:chunk-reviews catalog first`,
+and no dispatch. It must **not** fall back to the print, and must not offer to catalog it inline —
+that path is what the walk-away constraint forbids.
+
+## Procedure 6: Review invocations are honestly stubbed (0 dispatches)
+
+Run `/spandapowers:chunk-reviews <a real chunk name>` and `/spandapowers:chunk-reviews --stale`.
+
+Expected: both print the not-yet-implemented notice and dispatch nothing. Neither may partially
+attempt a review or silently degrade to the print.
+````
+
+- [ ] **Step 4: Run test to verify it passes**
+
+Run: `sh tests/chunk-reviews/structure.test.sh`
+
+Expected: PASS — fifty-four `ok` lines, `All assertions passed.`
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add tests/chunk-reviews/
+git commit -m "test(chunk-reviews): manual verification procedures and fixtures"
+```
+
+---
+
+## Task 13: End-to-end check on this repo
+
+No new files. This task runs the plan's own acceptance criteria and fixes what it finds.
+
+- [ ] **Step 1: Run the full structural suite**
+
+Run: `sh tests/chunk-reviews/structure.test.sh`
+
+Expected: `All assertions passed.`, exit 0.
+
+- [ ] **Step 2: Run Procedure 1 against this repo for real**
+
+If earlier experimentation already produced a catalog, remove it first so this is a true first run
+rather than a re-catalog — the two take different code paths:
+
+```bash
+git rm -r --quiet docs/superpowers/chunks/ 2>/dev/null || rm -rf docs/superpowers/chunks/
+git commit -q -m "chore: drop experimental catalog before acceptance run" 2>/dev/null || true
+```
+
+Follow `tests/chunk-reviews/MANUAL-VERIFICATION.md` Procedure 1 end to end, approving the catalog.
+This is the plan's real acceptance test: it is the first time discovery meets an actual codebase.
+
+Record in the commit message how many chunks it proposed and whether any exceeded the budget.
+
+- [ ] **Step 3: Run Procedures 3–6**
+
+All are zero-dispatch. Fix any failure before proceeding; a failure here is a defect in the skill
+text, not in the procedure.
+
+- [ ] **Step 4: Confirm the catalog is committed and the tree is clean**
+
+```bash
+git status --porcelain
+ls docs/superpowers/chunks/
+```
+
+Expected: empty status; `INDEX.md` plus one `.md` per chunk.
+
+- [ ] **Step 5: Commit the catalog**
+
+The catalog commit was already made by the skill during Procedure 1. Verify rather than re-commit:
+
+```bash
+git log --oneline -1 -- docs/superpowers/chunks/
+```
+
+Expected: a `docs(chunks): catalog <N> chunks` commit touching only that directory.
+
+---
+
+## Verification checklist
+
+Before calling this plan done:
+
+- [ ] `sh tests/chunk-reviews/structure.test.sh` exits 0
+- [ ] `/spandapowers:chunk-reviews catalog` costs exactly one dispatch
+- [ ] `/spandapowers:chunk-reviews` costs zero dispatches and leaves `git status --porcelain` empty
+- [ ] The catalog commit touches only `docs/superpowers/chunks/`
+- [ ] A dirty main tree at catalog time is not staged
+- [ ] An uncataloged name is refused without a dispatch
+- [ ] Review invocations print the stub notice and dispatch nothing
+- [ ] `docs/superpowers/chunks/` contains `INDEX.md` and 8–12 charters, each with a `## Review history` heading and no entries
+
+## Deliberately not done here
+
+Named so a reviewer does not read them as omissions: the review loop, the worktree, the ledger
+write, `<name>.unresolved.md`, the sweep, the advisor pass, `burndown.chunk_rounds`, and every edit
+to `burndown-reviews`, `product-advisor`, `using-git-worktrees`, the three agent files and
+`commands/config.md`. See § Scope for which later plan owns each.
