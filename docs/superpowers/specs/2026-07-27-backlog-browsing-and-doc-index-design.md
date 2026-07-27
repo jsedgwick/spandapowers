@@ -112,7 +112,7 @@ ranking function and nothing else.
 | Mode | Input | Output | Writes? |
 |---|---|---|---|
 | `browse` | optional query string | printed listing, then open conversation | only via an explicit accepted action |
-| `surface` | topic string | ≤3 docs + ≤3 items, or nothing | **no file write.** A yes to the item-link question sets `PB-NNNN` in run state; the caller writes `Promoted-from:` later |
+| `surface` | topic string | ≤3 docs + ≤3 items, or nothing | **no file write.** A yes to the item-link question sets `PB-NNNN` in run state; the caller writes the `Promoted-from: PB-NNNN` context-file line later |
 | `register` | path, keywords, hook, predecessor path (caller-supplied; may be *none*) | one appended index line | yes, ridden on the caller's commit |
 | `reconcile` | none | diff report plus offers | only on acceptance |
 
@@ -124,7 +124,7 @@ ranking function and nothing else.
 # Document Index
 
 One line per document under `docs/`. Never content — the document is the content.
-Status: `live` | `done` | `superseded-by <path>`
+Status is one of `live`, `done`, or `superseded-by <path>`.
 
 | path | status | keywords | hook | checked |
 |---|---|---|---|---|
@@ -140,13 +140,16 @@ as `\|` — both are free text, so the same rule governs both.
 
 - `path` — repo-relative. The unique key.
 - `status` — `live`, `done`, or `superseded-by <path>`. A `superseded-by` target that is itself
-  superseded is followed one hop only when reporting; chains are not resolved transitively.
+  superseded is followed one hop only when reporting; chains are not resolved transitively. For
+  `A → B → C`: report `A → B` and stop. If B is itself superseded, note that fact without naming
+  B's successor — `A → B (B is itself superseded)`. Never chase to C.
   **`done` for a document** means its subject is finished and the document is now history — a
   shipped plan, a closed spike — so it is worth keeping but not worth resurfacing. It is set only
   by hand, from the browse conversation's mark-done action (§ "Write paths" 4); nothing sets it
   automatically, because nothing can tell from the filesystem that a document's work is over.
 - `keywords` — comma-separated, written by whoever registered the doc.
-- `hook` — one line, ≤80 characters. Never content.
+- `hook` — one line, ≤80 characters. Never content. Over-long hooks are truncated at write time,
+  never rejected.
 - `checked` — a date, or empty. Set when a zero-inbound **`live`** document is confirmed still
   live. It is meaningless on a `done` or `superseded-by` row, which are already out of the bare
   view, and is left empty there. The date is obtained deterministically by running
@@ -183,7 +186,11 @@ A path may appear in the index or in `## Declined` under kind `unindexed`, never
 declined path removes its `unindexed` row. The other two kinds are declines about rows already in
 the index and coexist with them.
 
-**Parse boundary.** The index table's parse **terminates at the first `##` heading**. Rows below
+**Parse boundary.** An index row is a line whose first non-whitespace character is `|`, excluding
+the column-header row and the `---` separator. The table's parse begins at the first such row and
+**terminates at the first line beginning `##`, outside any fenced block**. `## Declined` is the
+only heading the schema defines; any other `##` heading also terminates the index table, and rows
+between it and `## Declined` are ignored with one warning. Rows below
 `## Declined` are parsed under the declined schema (4 columns), never under the index schema
 (5 columns) — without this an ordinary declined row reads as a malformed index line and warns on
 every single invocation. The § "Error handling" rule for a malformed declined row applies only
@@ -216,11 +223,17 @@ in four parts:
 Which is to say, per indexed path:
 
 ```
+cd "$(git rev-parse --show-toplevel)" || exit
 grep -rl --include='*.md' -F -- "<path>" docs/ \
+  | sed 's#^\./##' \
   | grep -vxF -- "<path>" \
-  | grep -vxF docs/superpowers/doc-index.md \
+  | grep -vxF -- docs/superpowers/doc-index.md \
   | wc -l
 ```
+
+**Run from the repo root against the literal relative root `docs/`. Both exclusion filters match
+whole lines against repo-relative paths and silently no-op against absolute or `./`-prefixed
+output — an every-document count of ≥1 with an empty orphan block means the filters did not fire.**
 
 `-l` gives distinct files; `-F` on the first grep keeps the path's dots literal; the two `grep -vxF`
 filters drop the self-match and the registry, and are themselves `-F` (fixed-string) and `-x`
@@ -448,7 +461,9 @@ of the 20 are `checked` is not measured — that depends on session history, so 
 literal mention of a path, so a document whose job is to *discuss* other documents credits every
 path it cites — and the instability that produces is measured, not hypothetical: across three
 drafts of this one spec the count read 20, then 12, then 8, purely because each draft enumerated
-more paths in full repo-relative form. Naming an orphan destroys its orphan status. That is the
+more paths in full repo-relative form. Naming an orphan destroys its orphan status. The same rule
+under-counts documents cited by bare filename. Both errors push the same way — treat the count as a
+prompt, never a verdict. That is the
 strongest available statement of why **inbound count is a heuristic prompt to look, not proof of
 abandonment**, and why the `checked` action exists — the user, not the count, decides whether a
 document is still live.
@@ -858,7 +873,7 @@ failure degrades to a note and continues.
 
 | Failure | Behavior |
 |---|---|
-| `doc-index.md` missing | Treated as empty; reconciliation offers to create it. Never scaffolded empty. |
+| `doc-index.md` missing | Treated as empty. Created on first write — by reconciliation's create-it offer, or by `register` when a document self-registers before any `/backlog` has run. Never scaffolded empty: a file created to hold a real row is not empty. |
 | `product-backlog.md` missing | Treated as empty (already-defined behavior). |
 | Malformed index line | Skip that line, warn naming it, keep the rest — per-row fallback, matching config resolution. |
 | Index path points at a deleted file | Reported by reconciliation with a remove offer. Never auto-removed. |
