@@ -73,7 +73,7 @@ abort_error = None
 fixer_model_for_stage = fable   # fixed for all stages; not tunable
 ```
 
-For each round 1 through 7:
+For each round 1 through `burndown.rounds`:
 
 The loop steps below are labeled to match the spec pseudocode's letters (A through F-bis), with the same operations and ordering.
 
@@ -102,20 +102,20 @@ The loop steps below are labeled to match the spec pseudocode's letters (A throu
    - **New-files exemption:** if `fixer_result.created_paths` is non-empty, skip the unchanged-content failure check for this round entirely — the new-file report is itself authoritative evidence the fixer did work. Extend in-loop `diff_paths` with the new paths.
    - **Reviewer/fixer crash retry:** any reviewer or fixer crash retries once within the same round (does not consume a round slot). Two consecutive crashes → fatal abort.
    - **Conflicting fixes never reach the fixer:** before this dispatch, the merge step (C) must have ensured that two contradictory `suggested_fix` strings at the same location were resolved (orchestrator picks one, escalates the other, or authors a logged rewrite). The fixer must never receive contradictory instructions for the same location.
-   On fatal abort, set `abort_error = fixer_result.error` and break out of the loop — round 8 still runs (the user gets the abort error alongside a current-state finding list).
+   On fatal abort, set `abort_error = fixer_result.error` and break out of the loop — the inventory pass (round `burndown.rounds + 1`) still runs (the user gets the abort error alongside a current-state finding list).
    - **Complex-fix escalation (Family I):** the fixer is a Family I leaf — escalate it to a dynamic Workflow only when its retry oracle is exhausted (retry-once spent and the artifact/suite still wrong), and only for **substantive impl-stage fixes**. Mechanical typo/format findings stay single-agent (the "large-but-mechanical / low-entropy" anti-signal — see spandapowers:escalating-to-workflows). On escalation: `research → apply → self-verify-against-findings` → emit the exact `deferred` / `created_paths` / `deleted_paths` / summary contract. Retry-once + crash-abort semantics are preserved. See spandapowers:escalating-to-workflows.
 7. **(F-bis) Update `deferred_findings` and check non-progress** — split into two atomic sub-steps:
    - **(F-bis-1)** Update `deferred_findings = fixer_result.deferred` (replaces, not appends — earlier-round deferrals were already re-judged in step B). Update in-loop `diff_paths` from `fixer_result.created_paths` (extend) and `fixer_result.deleted_paths` (remove).
-   - **(F-bis-2)** Compute `current_artifact_hash = hash_of(artifact)` and `current_deferred_id_set = {f.id for f in deferred_findings}`. If `current_artifact_hash == prev_artifact_hash` AND `current_deferred_id_set == prev_deferred_id_set` AND `current_deferred_id_set` is non-empty → break out of the loop early (non-progress short-circuit; round 8 still runs). Otherwise, advance the trackers: `prev_artifact_hash = current_artifact_hash` and `prev_deferred_id_set = current_deferred_id_set`. Without this advance, the trackers stay frozen at their initial `None` values and the short-circuit can never fire correctly.
+   - **(F-bis-2)** Compute `current_artifact_hash = hash_of(artifact)` and `current_deferred_id_set = {f.id for f in deferred_findings}`. If `current_artifact_hash == prev_artifact_hash` AND `current_deferred_id_set == prev_deferred_id_set` AND `current_deferred_id_set` is non-empty → break out of the loop early (non-progress short-circuit; the inventory pass (round `burndown.rounds + 1`) still runs). Otherwise, advance the trackers: `prev_artifact_hash = current_artifact_hash` and `prev_deferred_id_set = current_deferred_id_set`. Without this advance, the trackers stay frozen at their initial `None` values and the short-circuit can never fire correctly.
 
-After the loop (round 8 — inventory pass):
+After the loop (round `burndown.rounds + 1` — inventory pass):
 
-- Dispatch both reviewers concurrently with the same inputs as in step A. Stamp findings with the **actual round number** the loop terminated at: typically `fable-r8-{n}` / `opus-r8-{n}` for the initial inventory; `fable-r{N}-{n}` / `opus-r{N}-{n}` for a post-extension inventory (e.g., `r18` after 10 extension rounds concluding at round 18). Do NOT hardcode `r8` for post-extension inventory passes.
+- Dispatch both reviewers concurrently with the same inputs as in step A. Stamp findings with the **actual round number** the loop terminated at: typically `fable-r{rounds+1}-{n}` / `opus-r{rounds+1}-{n}` for the initial inventory; `fable-r{N}-{n}` / `opus-r{N}-{n}` for a post-extension inventory (e.g., at the default cap of 7: inventory is `r8`, and 10 extension rounds conclude at `r18` — that is `burndown.rounds + 1 + 10`, derived, not a fixed number). Do NOT hardcode `r8` for post-extension inventory passes — and do NOT hardcode it at all: the inventory round is `burndown.rounds + 1`, which is 8 only at the shipped default.
 - Merge `final_fable + final_opus + deferred_findings` using the in-loop merge rules. Carried-deferred entries keep older IDs. **The `[deferred since r{N}]` annotation is added at the residual-emission step (immediately before user surface), based on the merged entry's surviving ID** — if a deferred ID survived the merge, annotate; otherwise don't.
 - Termination logic — three cases:
   - `residual` empty AND `abort_error` is None → return "clean".
   - `abort_error` is not None (regardless of residual size) → surface the abort error AND the residual list together; mark as hard_escalate-with-abort.
-  - `residual` non-empty AND `abort_error` is None → surface the residual with: "**N rounds didn't converge**. Here's what's still flagged. Accept as-is, run more rounds, or fix manually?" — where `N` is the actual last round number (8 for the initial inventory, or the extension round number for post-extension inventories). Do NOT hardcode "7 rounds" — the message must match the run's actual round count.
+  - `residual` non-empty AND `abort_error` is None → surface the residual with: "**N rounds didn't converge**. Here's what's still flagged. Accept as-is, run more rounds, or fix manually?" — where `N` is the actual last round number (`burndown.rounds + 1` for the initial inventory, or the extension round number for post-extension inventories). Do NOT hardcode "7 rounds" — the burn-round count is `burndown.rounds`, which is 7 only at the shipped default, and the inventory pass that follows it is `burndown.rounds + 1`; the message must match the run's actual round count.
 
 **High-escalation-rate edge case (within the loop):** if the orchestrator finds itself escalating an unusually large fraction of findings in a single round, that's a signal of miscalibration. For round 1, "unusual" = more than half of all findings escalated. For round 2+, "unusual" = significantly above the run's prior-round cadence. When triggered, the orchestrator pauses and offers the user three concrete options: (a) skip remaining escalations this round (treat as confident overrides), (b) abort the loop so the user can edit the reviewer agent definition and restart, or (c) keep going as-is.
 
@@ -125,7 +125,7 @@ After every termination (clean, hard escalate, or fatal abort): emit the traject
 
 Listen for these intents:
 
-- **"Run more rounds"** — after a hard-escalate. The user specifies a number; restart the inner loop fresh (`deferred_findings = []`, `abort_error = None`, trackers reset) for that many rounds, with sequential numbering (round 9, 10, ...). After exhaustion, run another inventory pass with the actual round number.
+- **"Run more rounds"** — after a hard-escalate. The user specifies a number; restart the inner loop fresh (`deferred_findings = []`, `abort_error = None`, trackers reset) for that many rounds, with sequential numbering (round `burndown.rounds + 2`, `+ 3`, ...). After exhaustion, run another inventory pass with the actual round number.
 
 The parent skill detects the user's *intent* and passes it as `burndown_intent`; **this skill owns the gate.** A `skip` value does arrive here, and resolving it — together with `burndown.stages` — is this skill's job, not the parent's.
 
@@ -135,4 +135,4 @@ On every termination, emit a markdown table to the user with these columns:
 
 - Round | Findings | H | M | L | nit | Applied | Override | Escalated (kept/skipped) | Deferred
 
-Plus a Σ totals row. Round-8 inventory rows show Findings + severity breakdown only (the judge/fix columns are blank because round 8 doesn't judge or fix). See the spec for an example.
+Plus a Σ totals row. Inventory-pass rows show Findings + severity breakdown only (the judge/fix columns are blank because the inventory pass doesn't judge or fix). See the spec for an example.
