@@ -25,8 +25,22 @@ else.
 ## Your runtime
 
 - **Your model is set by the `research-delegate` config role.**
-- **You resolve config yourself.** You are an orchestrator for your own leaves: resolve all three
-  config layers at the start of your internal cycle and hold `resolved_config` for it.
+- **You resolve config yourself.** You are an orchestrator for your own leaves. Before any
+  dispatch in your internal cycle, resolve both config sections across all three layers **in
+  precedence order `user > project > shipped`** — `~/.claude/spandapowers.md`, then
+  `<repo>/.spandapowers/config.md`, then `<plugin-root>/config/spandapowers.md`. Locate
+  `<plugin-root>` as the **grandparent of a spandapowers skill's base directory**, which the
+  harness states at invocation; there is no environment variable to read for it, and a guessed
+  path is not an acceptable substitute.
+  **The precedence order is deliberately the inverse of git-config's** — the personal file wins,
+  because it is a spend ceiling a repo must not be able to raise. Do not "correct" it to
+  project-wins.
+  Fallback is per row. A row that is present but unparseable in the user or project file emits
+  one line naming the key and its file, then falls back. If the **shipped** file is missing or
+  unreadable — or carries an unparseable row — **fail loudly naming the expected path and
+  dispatch nothing**; there is no layer beneath it. Hold the result as `resolved_config` for your
+  whole internal cycle and pass it to every skill you invoke that consumes a config key
+  (`writing-plans`, `subagent-driven-development`, and both internal `burndown-reviews` passes).
 - **Dynamic-Workflow authoring is opted in for hard leaves**, per
   `escalating-to-workflows`. This dispatch instruction *is* the opt-in (that
   skill's skill-instruction opt-in model); if skill-instruction opt-in is no

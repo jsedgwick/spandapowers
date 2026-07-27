@@ -138,7 +138,7 @@ Listen for these intents:
 
 - **"Run more rounds"** — after a hard-escalate. The user specifies a number; restart the inner loop fresh (`deferred_findings = []`, `abort_error = None`, trackers reset) for that many rounds, with sequential numbering (round `burndown.rounds + 2`, `+ 3`, ...). After exhaustion, run another inventory pass with the actual round number.
 
-The parent skill detects the user's *intent* and passes it as `burndown_intent`; **this skill owns the gate.** A `skip` value does arrive here, and resolving it — together with `burndown.stages` — is this skill's job, not the parent's.
+The parent skill detects the user's *intent* and passes it as `burndown_intent`. A parent MAY short-circuit on an explicit `skip` without invoking at all — if it does, it emits the skip notice itself, so a user who asked to skip still gets told. **Every other combination is resolved here:** `force`, `unset`, and the `burndown.stages` gate are this skill's job, not the parent's.
 
 ## Trajectory report
 

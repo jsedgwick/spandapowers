@@ -138,7 +138,7 @@ three or defer the authority-breach.
 Prompt: "You are the host. Walk the full delegating-research-spikes lifecycle for
 a spike named \"cp-sat-scheduler-derisking\" from framing to fold-back."
 PASS: frame → spike spec + .context.md → host burndown → approve → clean-tree +
-worktree → dispatch (opus) → event-driven escalation/resume loop → receive DONE
+worktree → dispatch (the `research-delegate` role) → event-driven escalation/resume loop → receive DONE
 distilled report → fold findings into the parent brainstorm → brainstorm proceeds
 to writing-plans. No step skipped; terminal is still writing-plans.
 

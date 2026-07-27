@@ -284,6 +284,8 @@ Done!
 
 The final whole-implementation code review (dispatched once after all per-task loops) is the highest-blast-radius review point in SDD. It is a Family II review leaf: escalate it to a dynamic Workflow on a large whole-branch diff (orchestrator complexity judgment) or a reviewer low-confidence / can't-reconcile signal — not a `BLOCKED` return, and not by default. On escalation: a multi-model panel (the **`reviewer-a` + `reviewer-b`** roles — review-diversity carve-out, resolved by this skill from `resolved_config` at panel dispatch) plus a loop-until-dry enumeration sweep over the whole-branch diff → judge → one consolidated Strengths / Issues / Assessment report (the single-agent shape). See spandapowers:escalating-to-workflows.
 
+**Substitute the panel placeholders on EVERY dispatch of `code-reviewer.md`, not only escalated ones** — including the routine final review, which uses that same template. Resolve `reviewer-a` / `reviewer-b` from `resolved_config` and fill `{REVIEWER_A_MODEL}` / `{REVIEWER_B_MODEL}`. Omit this and the reviewer receives the literal placeholder text.
+
 The final whole-implementation review is **one dispatch with one role**: normally a single `task-reviewer` dispatch; only when *escalated* does it become a `reviewer-a` + `reviewer-b` pair, and then it is no longer a `task-reviewer` dispatch.
 
 ## Burndown Review Pass
