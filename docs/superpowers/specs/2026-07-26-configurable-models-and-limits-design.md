@@ -5,58 +5,55 @@
 
 ## Problem
 
-Two separate problems, one shared cause.
+Two problems, one shared cause.
 
 **1. Fable is pinned everywhere and is no longer economical.** The 2026-06-10 Fable swap
-(`docs/superpowers/specs/2026-06-10-fable-model-swap-design.md`) shifted every live subagent
-dispatch one tier up: `opus → fable`, `sonnet → opus`. Fable is not included in Claude plans
-and is expensive. Every dispatch site now names a concrete model inline, across nine files, so
-changing model policy means a repo-wide edit and a version bump.
+(`docs/superpowers/specs/2026-06-10-fable-model-swap-design.md`) shifted every live subagent dispatch one
+tier up (`opus → fable`, `sonnet → opus`); Fable is not included in Claude plans and is expensive. Every
+dispatch site names a concrete model inline across **12 files** — 8 under `skills/`, 3 agent descriptions,
+1 test file — so changing model policy means a repo-wide edit and a version bump.
 
-**2. The volume knobs are hardcoded too.** A burndown run is 7 burn rounds (2 reviewers + 1
-fixer each) plus a round-8 inventory pass (2 reviewers) = **23 subagent dispatches** when it
-does not converge early, and it runs at spec, plan, *and* impl — **~69 dispatches per feature
-cycle**. That is the dominant cost in the plugin and it dwarfs model choice. The round cap, the
-stages each review pass runs at, and whether leaves may escalate to dynamic Workflows are all
+**2. The volume knobs are hardcoded too.** A burndown run is 7 burn rounds (2 reviewers + 1 fixer each)
+plus a round-8 inventory pass (2 reviewers) = **23 subagent dispatches** when it does not converge early,
+and it runs at spec, plan, *and* impl — **~69 dispatches per feature cycle**, which dwarfs model choice.
+The round cap, the stages each pass runs at, and whether leaves may escalate to dynamic Workflows are all
 inline constants.
 
-Both are the same defect: **operational policy is embedded in behavior-shaping skill text**,
-where it cannot be changed without editing tuned content.
+Both are the same defect: **operational policy is embedded in behavior-shaping skill text**, where it
+cannot be changed without editing tuned content.
 
 ## Goal
 
-Introduce a single configuration surface for operational policy, remove every concrete model
-name from live skill text, and set defaults that use no Fable.
+One configuration surface for operational policy; no concrete model name left in live skill text;
+defaults that use no Fable.
 
-**Bounding principle, load-bearing for this whole design:**
+> **Bounding principle, load-bearing for this whole design: config controls how much work runs, never
+> how the work is judged.**
 
-> **Config controls how much work runs, never how the work is judged.**
-
-Volume, model tier, and which stages run are configurable. Judgment thresholds, retry counts,
-merge rules, and structural choices are not — those are tuned behavior-shaping content, and
-exposing them as settings would let them be silently misconfigured. Anything not listed in
-§ "The configuration surface" stays inline by design, not by omission.
+Volume, model tier, and which stages run are configurable. Judgment thresholds, retry counts, merge rules,
+and structural choices are not — those are tuned behavior-shaping content, and exposing them as settings
+would let them be silently misconfigured. Anything not listed in § "The configuration surface" stays
+inline by design, not by omission.
 
 ## Non-goals
 
-- Reverting the 2026-06-10 swap as such. Defaults land on the pre-swap tiering because that is
-  the correct Fable-free tiering, not because the swap is being undone. Fable remains fully
-  supported as a configured value.
-- Exposing every hardcoded constant. Explicitly rejected: the reviewer/fixer crash retry-once
-  count, the high-escalation-rate threshold ("more than half of findings" at round 1), the
-  4-item decision-question cap at the advisor gate, the number of SDD reviewers per task, and
-  the advisor's de-dup normalization rules.
-- Any change to agent frontmatter. All four agents keep `model: inherit`; the model always
-  arrives via the Task tool's `model` parameter, which overrides frontmatter.
+- Reverting the 2026-06-10 swap as such. Defaults land on the pre-swap tiering because that is the correct
+  Fable-free tiering, not because the swap is being undone. Fable remains fully supported as a configured
+  value.
+- Exposing every hardcoded constant. Rejected: the reviewer/fixer crash retry-once count, the
+  high-escalation-rate threshold ("more than half of findings" at round 1), the 4-item decision-question
+  cap at the advisor gate, the number of SDD reviewers per task, and the advisor's de-dup normalization.
+- Any change to agent frontmatter. All four agents keep `model: inherit`; the model arrives via the Task
+  tool's `model` parameter, which overrides frontmatter.
 - Any change to historical specs. They record what was true when written.
 
 ## The configuration surface
 
 ### File format
 
-A markdown file with two `##` sections and one table each. Markdown (not JSON/TOML) because
-every consumer of this file is an LLM reading it as text, and because it is the format the rest
-of this repo's configuration-shaped content already uses.
+A markdown file with two `##` sections and one table each. Markdown (not JSON/TOML) because every
+consumer is an LLM reading it as text, and because it is the format this repo's configuration-shaped
+content already uses.
 
 **New file: `<plugin-root>/config/spandapowers.md`**
 
@@ -85,192 +82,342 @@ of this repo's configuration-shaped content already uses.
 
 ### Resolution order
 
-Evaluated **once per orchestration** and cached for the run — not once per dispatch:
-
-1. `~/.claude/spandapowers.md` — user override, optional, **partial**: it need only contain the
-   rows it changes, and may omit either section entirely.
+1. `~/.claude/spandapowers.md` — user override, optional, **partial**: it need only contain the rows it
+   changes, and may omit either section entirely.
 2. `<plugin-root>/config/spandapowers.md` — shipped defaults.
-3. The inline default named at the dispatch site — last resort, used only if both files are
-   missing or unreadable. Warn once per run, then proceed.
 
-Plugin root is derivable without an environment variable: skills are handed their base directory
-at invocation (`.../skills/<skill-name>`), so plugin root is that path's grandparent.
+**There is no third layer.** No dispatch site carries an inline default model, round cap, or stage
+list — that is what the Goal requires and what § Verification checks. If the plugin config file is
+missing or unreadable, the resolving skill **fails loudly, naming the expected path**, and does not
+dispatch. A missing *user* file is normal and silent.
+
+**A "run" is one top-level skill invocation chain — each stage is its own run.** Entering
+`brainstorming`, `writing-plans` or `subagent-driven-development` starts a run, whether the user invoked
+it directly or an upstream skill handed off as a downstream pipeline transition (already how
+`brainstorming` § "Top-level detection" treats the three). A feature cycle is therefore **three runs —
+spec, plan, impl — resolving three times**, typically in three sessions; nothing carries across a run
+boundary, since a memoized value could not survive a session boundary anyway. A user editing
+`~/.claude/spandapowers.md` between spec and impl sees the change from the next stage on, never mid-stage.
+
+**Resolved exactly once per run.** The top-level skill resolves both sections before any dispatch,
+**memoizes the result for that run, and passes it to every skill or subagent it dispatches that consumes
+a config key** — `burndown-reviews`, `product-advisor`, `delegating-research-spikes`, and, on question 2's
+*not reachable* branch, the research delegate — as a single **`resolved_config`** value carrying both
+tables' resolved rows; dispatches that consume no key (implementer, per-task reviewers) get nothing. That
+is the one hand-off, stated here and only referenced elsewhere. Nothing re-reads the files mid-run and no
+dispatch site resolves independently. **An invoked skill that needs config and receives no
+`resolved_config` fails loudly, naming the parent that should have passed it, and dispatches nothing** —
+the missing-plugin-file rule again; it must not quietly resolve for itself, which reintroduces the second
+resolution point this rule exists to remove. **One carve-out: `escalating-to-workflows` is consulted, not
+dispatched** — absent config there, the consult defaults to `enabled` (the shipped value, and today's
+behavior), neither aborting nor falling through (§ "`workflow_escalation`"). Top-level entry points
+(`/product-advisor` standalone, `requesting-code-review` invoked directly) resolve for themselves at run
+start, exactly as the three stage entries do; the research delegate is a **third such case, conditional on
+question 2 below**. Everything else in § "Who resolves what, and when" reads the run-level value at the point
+noted there — the single point I1's once-per-run warning hangs on.
+
+**Two environment questions must be settled empirically during implementation, with one recorded answer
+each** — verified against a named Claude Code build, build and result recorded, per the 2026-06-10 spec's
+precedent for environment claims. § Verification carries a criterion for each.
+
+1. **How a skill locates the plugin root.** `$CLAUDE_PLUGIN_ROOT`, which this repo already uses for
+   exactly this purpose (`hooks/hooks.json` line 9, `hooks/session-start` line 49); or the skill's own
+   base directory (`.../skills/<skill-name>`), whose grandparent is the plugin root — that has **no prior
+   art here**, so the premise that a skill is handed its base directory must be tested, not assumed.
+   Prefer `$CLAUDE_PLUGIN_ROOT` if both work. **If neither works, halt implementation and return to
+   brainstorming** — the plugin-default layer would have no source, and this design forbids the two
+   improvisations an implementer would otherwise reach for (an inline third-layer default, or a
+   hardcoded absolute path into the versioned snapshot). There is no third branch to build.
+2. **Whether a dispatched subagent can reach the plugin root at all.** Load-bearing: the research delegate
+   is *itself* a dispatched subagent, and it invokes `writing-plans`, `subagent-driven-development` and
+   two internal burndown passes (`delegate-prompt.md` lines 101–104, 116–120) — all named config owners —
+   so if subagents cannot read the plugin root, the delegate's whole internal cycle has no config source.
+   Both branches are specified in advance:
+   - **Reachable:** the delegate resolves for itself, and the interpolation carve-out in § "Who resolves
+     what, and when" narrows to **pure prompt templates only**; no other dispatcher passes values in.
+   - **Not reachable:** the delegate does *not* resolve for itself — every dispatcher passes
+     `resolved_config` in, and `delegate-prompt.md` gains the hand-off recorded in § Changes.
 
 The user-level file is the load-bearing half. Skills execute from a **versioned snapshot** under
-`~/.claude/plugins/cache/spandapowers/spandapowers/<version>/`, so a change to the in-plugin file
-requires editing this repo and re-snapshotting via `scripts/bump-version.sh`. The user file is
-read live and survives version bumps.
+`~/.claude/plugins/cache/spandapowers/spandapowers/<version>/`, so changing the in-plugin file means
+editing this repo and re-snapshotting via `scripts/bump-version.sh`; the user file is read live and
+survives version bumps.
+
+**Harness scope of the user-override layer.** `~/.claude/spandapowers.md` is Claude-Code-specific. This
+repo also ships to Codex, Cursor (`.cursor-plugin/`), OpenCode (`.opencode/`) and Gemini
+(`gemini-extension.json`), where **only the plugin-default layer exists** — the load-bearing half is
+absent and configuring anything means editing the shipped file. Accepted limitation, **out of scope for
+this cycle**: a portable user-override location across four harnesses is its own design. The
+plugin-default file ships to every harness build (§ Changes records the sync-script disposition), so
+defaults are honored everywhere; only the override is Claude-Code-only.
 
 ### Fallback granularity
 
-Fallback is **per row**, not per file. A malformed or missing row falls back to the next layer
-for that row alone; the rest of the file is still honored. A row whose value is unparseable is
-treated as absent.
+Fallback is **per row**, not per file. A malformed or missing row falls back to the next layer for that
+row alone; the rest of the file is still honored. A row whose value is unparseable is treated as absent.
 
 ### Validation
 
 Values are not validated against an enum. An unknown model slug surfaces as a loud Task-tool
-`InputValidationError` **before any agent spawns** — the same fail-loudly behavior the 2026-06-10
-spec verified for `fable` on Claude Code 2.1.153. No defensive machinery; this is documented in
-`config/spandapowers.md` itself.
+`InputValidationError` **before any agent spawns** — the fail-loudly behavior the 2026-06-10 spec verified
+for `fable` on Claude Code 2.1.153. No defensive machinery; documented in `config/spandapowers.md` itself.
 
-`burndown.rounds` is the one exception, because a bad value there is silently destructive rather
-than loud: it must be an integer ≥ 1. A non-integer or ≤ 0 value falls back to the shipped
-default with a one-line warning.
+| key | recognized values |
+|---|---|
+| model rows | any slug; unvalidated (above) |
+| `burndown.rounds` | an integer ≥ 1 |
+| `burndown.stages`, `advisor.stages` | comma-separated subset of `spec,plan,impl`, or the literal `none` (§ "`burndown.stages` and `advisor.stages`") |
+| `workflow_escalation` | exactly `enabled` or `disabled` — nothing else |
+
+Anything outside those sets is unparseable and falls back per § "Fallback granularity".
+
+**Fallback is never silent, and no key is an exception.** A row that is *present but unparseable* emits a
+one-line warning naming the key and its file, then falls back. Not a courtesy: a typo'd `burndown.stages`
+(`spec,pln`) falls back to the shipped `spec,plan,impl` and silently re-enables all three stages — as
+destructive as a bad `burndown.rounds`, and the same silent destruction an empty cell produces. Every
+limits key warns on fallback. A *missing* row does not warn; absence from a partial user file is normal.
+**A bad value in the *shipped* file is fatal, not a fallback**, since there is no layer beneath it: the
+resolving skill fails loudly naming the path and dispatches nothing, as for a missing plugin file.
+Fallback-with-a-warning applies only to **user**-file rows.
+
+### Who resolves what, and when
+
+Resolution happens once per run (above). This table names, per key, the file that needs it and where it
+reads the run-level value — so no key is ownerless and no site re-resolves.
+
+| config key | owned by | reads it |
+|---|---|---|
+| **none — owns *resolution*, not keys** | `skills/brainstorming/SKILL.md` (spec run), `skills/writing-plans/SKILL.md` (plan run), `skills/subagent-driven-development/SKILL.md` (impl run): the top-level entry for its stage (**session-hosted only on question 2's *not reachable* branch**) | **resolves** both sections at run start, before any dispatch, and forwards `resolved_config` to each consumer it dispatches — `burndown-reviews`, `product-advisor` and `delegating-research-spikes`, which have no other source. On question 2's *not reachable* branch, `writing-plans` and SDD invoked **inside** the delegate do not resolve: they take `resolved_config` from `delegate-prompt.md` |
+| `reviewer-a`, `reviewer-b`, `fixer`, `burndown.rounds`, `burndown.stages` | `skills/burndown-reviews/SKILL.md` | at loop start, before the stage gate |
+| `implementer`, `task-reviewer` | `skills/subagent-driven-development/SKILL.md` | at run start |
+| `reviewer-a`, `reviewer-b` (SDD final-review **escalation panel**) | `skills/subagent-driven-development/SKILL.md` | at panel dispatch |
+| `reviewer-a`, `reviewer-b` (code-review **escalation panel** — `requesting-code-review` path) | `skills/requesting-code-review/SKILL.md` — the **dispatching orchestrator**, *not* `code-reviewer.md` | interpolated into the prompt at dispatch |
+| `reviewer-a`, `reviewer-b` (code-review **escalation panel** — **SDD code-quality path**) | `skills/subagent-driven-development/SKILL.md` — `code-quality-reviewer-prompt.md` line 11 dispatches *via* `requesting-code-review/code-reviewer.md` and line 26 inherits its escalation guidance, so SDD is the dispatcher here | interpolated into the prompt at dispatch |
+| `research-delegate` | `skills/delegating-research-spikes/SKILL.md` | at delegate dispatch |
+| `advisor`, `advisor.stages` | `skills/product-advisor/SKILL.md` | before Announce |
+| `workflow_escalation` | `skills/escalating-to-workflows/SKILL.md` | when consulted at an escalation site |
+
+**A prompt template cannot own config.** `skills/requesting-code-review/code-reviewer.md` is not a skill
+an orchestrator reads — it is a **prompt template whose text executes inside a dispatched subagent**.
+However question 2 resolves, values a prompt template uses are **resolved by the dispatching orchestrator
+and interpolated into the prompt** before dispatch; the same rule holds for any other such file. That
+template has two escalation-panel model values and **two** dispatchers (`requesting-code-review` and SDD's
+code-quality path); both must interpolate, or an escalated review reaches line 114 with both role values
+unresolved. The carve-out covers those two values and **nothing else** — `workflow_escalation` is never
+interpolated (§ "`workflow_escalation`").
 
 ## Section 1 — Models
 
 ### Role table
 
-Seven roles, one per distinct dispatch kind. The granularity is chosen so the **high-volume**
-roles can be turned down independently of the **high-judgment** ones — `reviewer-a`,
-`reviewer-b`, and `fixer` fire once per burndown round at each of three stages, while
-`research-delegate` fires rarely.
+Seven roles, one per distinct dispatch kind. The granularity lets the **high-volume** roles be turned down
+independently of the **high-judgment** ones — `reviewer-a`, `reviewer-b` and `fixer` fire once per burndown
+round at each of three stages, while `research-delegate` fires rarely.
 
 | role | default | dispatch sites | volume |
 |---|---|---|---|
-| `reviewer-a` | `opus` | burndown reviewer #1 (step A, and the inventory pass); escalation-panel slot A in `code-reviewer.md` and SDD final review | 1/round × stages |
-| `reviewer-b` | `sonnet` | burndown reviewer #2 (same sites); escalation-panel slot B | 1/round × stages |
+| `reviewer-a` | `opus` | burndown reviewer #1 (step A, and the inventory pass); **escalated** review-panel slot A — `code-reviewer.md` line 114 (both dispatch paths) and the SDD final-review panel (line 278) | 1/round × stages |
+| `reviewer-b` | `sonnet` | burndown reviewer #2 (same sites); **escalated** review-panel slot B (same sites) | 1/round × stages |
 | `fixer` | `opus` | burndown step F | 1/round × stages |
 | `implementer` | `opus` | SDD implementer | 1/task |
-| `task-reviewer` | `opus` | SDD spec-compliance reviewer, code-quality reviewer, final whole-implementation reviewer | 2/task + 1/run |
+| `task-reviewer` | `opus` | SDD spec-compliance reviewer, code-quality reviewer, and the **routine (non-escalated)** final whole-implementation reviewer | 2/task + 1/impl run |
 | `research-delegate` | `opus` | `delegating-research-spikes` delegate | rare |
-| `advisor` | `opus` | `product-advisor` agent, both depths | 3/run |
+| `advisor` | `opus` | `product-advisor` agent, both depths | 1/stage |
 
-Defaults are the pre-swap tiering — `opus` where the best model is wanted, `sonnet` as the
-diversity second. No default uses Fable.
+Defaults are the pre-swap tiering — `opus` where the best model is wanted, `sonnet` as the diversity
+second. No default uses Fable.
+
+**SDD's final whole-implementation review appears once, not twice.** Normally it is a single
+`task-reviewer` dispatch; only when *escalated* to the two-model panel does it become a `reviewer-a` +
+`reviewer-b` pair, and then it is no longer a `task-reviewer` dispatch. One dispatch, one role, always.
+
+**Accepted coupling.** `reviewer-a`/`reviewer-b` therefore span both the high-volume per-round pair and
+the rare, highest-blast-radius escalation panels, awkwardly beside the split that motivates the
+granularity. Accepted deliberately: the panels *are* reviewer dispatches, drawing on the same diversity
+invariant (I1), and an eighth role for a site firing a handful of times per repo-year would violate the
+per-dispatch-kind principle more than the coupling does. Consequence, stated explicitly: retuning the
+panels retunes the per-round pair too.
 
 ### Two deliberate consequences
 
-**`advisor` collapses to a single role.** Today the mapping is `fable` at light (spec/plan) and
-`opus` at deep (impl/standalone) — the *better* model on the *lighter* pass. That inversion is
-deliberate in the 2026-07-24 advisor spec on a cost rationale ("redirect is cheap" / "paid once
-per run"), but it does not survive a tier shift coherently: shifting down would put the deep
-whole-codebase synthesis pass on `sonnet`, contradicting that same spec's "the model best suited
-to high-judgment synthesis". One role, defaulting to `opus`, resolves this. **Depth is
-unchanged** — it remains stage-driven exactly as specified today (`light` at spec/plan, `deep` at
-impl/standalone), and `skills/product-advisor/SKILL.md` remains the single source of truth for
-depth. Only the model becomes configurable.
+**`advisor` collapses to a single role.** Today: `fable` at light (spec/plan), `opus` at deep
+(impl/standalone) — the *better* model on the *lighter* pass. That inversion is deliberate in the
+2026-07-24 advisor spec on a cost rationale ("redirect is cheap" / "paid once per run"), but does not
+survive a tier shift coherently: shifting down would put the deep whole-codebase synthesis pass on
+`sonnet`, contradicting that spec's "the model best suited to high-judgment synthesis". One role,
+defaulting to `opus`, resolves it. **Depth is unchanged** — still stage-driven exactly as today (`light`
+at spec/plan, `deep` at impl/standalone), with `skills/product-advisor/SKILL.md` the single source of
+truth. Only the model becomes configurable.
 
-**`fixer` becomes tunable.** It is currently hard-locked: "not a tunable parameter — no code path
-may set it to anything other than `fable`". The stated justification for that lock was "call-site
-traceability and minimal diff" — not a behavioral guarantee — so config-tunability breaks nothing
-it was protecting. Consequently the `fixer_model` **input parameter is removed entirely** from
-`burndown-reviews` and from all three call sites. The fixer model comes from config; two channels
-for one value is how they drift.
+**`fixer` becomes tunable.** It is currently hard-locked ("not a tunable parameter — no code path may set
+it to anything other than `fable`"), justified by "call-site traceability and minimal diff" — not a
+behavioral guarantee — so config-tunability breaks nothing it was protecting. The `fixer_model` **input
+parameter is therefore removed entirely** from `burndown-reviews` and all three call sites: the fixer
+model comes from config, and two channels for one value is how they drift.
 
 ## Section 2 — Limits
 
 ### `burndown.rounds` (default `7`)
 
-Replaces the inline round cap in `skills/burndown-reviews/SKILL.md`. Everything currently written
-in terms of the literals `7` and `8` generalizes to `rounds` and `rounds + 1`.
-
-This extends a discipline the skill already half-enforces — it explicitly warns "Do NOT hardcode
-`r8` for post-extension inventory passes" and "Do NOT hardcode '7 rounds' — the message must match
-the run's actual round count". The remaining literals are the ones that escaped that rule.
-
-The existing **"run more rounds"** voice tunable is unaffected: it still restarts the inner loop
-for a user-specified count with sequential numbering. It overrides `burndown.rounds` for that
-extension, as explicit user intent always does.
+Replaces the inline round cap in `skills/burndown-reviews/SKILL.md`. Every round number written as a
+literal derived from the default cap generalizes to an expression in `rounds`: **the loop bound is
+`rounds`, the inventory pass is `rounds + 1`, the first post-extension round is `rounds + 2`** (written
+`9` today). Worked examples that bake in the arithmetic — the `r18` post-extension stamp — are restated as
+visibly derived rather than deleted. This extends a discipline the skill already half-enforces ("Do NOT
+hardcode `r8`…"; "Do NOT hardcode '7 rounds'"); the remaining literals are the ones that escaped it. The
+**"run more rounds"** voice tunable is unaffected: it still restarts the inner loop for a user-specified
+count with sequential numbering, overriding `burndown.rounds` for that extension, as explicit user intent
+always does.
 
 ### `burndown.stages` and `advisor.stages` (default `spec,plan,impl`)
 
-Comma-separated subset of `spec,plan,impl`. An empty value disables that pass entirely. A stage
-not listed means the parent skill skips that pass with a one-line notice, exactly as it does today
-under `burndown_skip` / `advisor_skip`.
+Comma-separated subset of `spec,plan,impl`. A stage not listed means the pass is skipped with a one-line
+notice, exactly as today under the per-run skip flags.
 
-**Interaction rule with the existing per-run skip flags — explicit user intent wins in both
-directions:**
+**To disable a pass entirely, write the literal `none`** — the row is `| burndown.stages | none |`. Do
+*not* leave the cell empty: an empty or whitespace-only value is **unparseable** and falls back to the
+next layer, which from a user file means the shipped `spec,plan,impl` — the exact opposite of disabling.
+`none` is the disabled sentinel for `burndown.stages` and `advisor.stages` **and nothing else**; in
+particular it is *not* an intent value (the neutral intent is `unset`, below). Any other unrecognized
+`*.stages` value, empty included, is unparseable and falls back.
+
+**Interaction rule with the existing per-run skip flags — explicit user intent wins in both directions:**
 
 | | config lists the stage | config omits the stage |
 |---|---|---|
-| user says nothing | pass runs | pass skipped |
-| user says "skip the burndown" | pass skipped | pass skipped |
-| user says "run the burndown on this" | pass runs | **pass runs** |
+| user says nothing (`unset`) | pass runs | pass skipped |
+| user says "skip the burndown" (`skip`) | pass skipped | pass skipped |
+| user says "run the burndown on this" (`force`) | pass runs | **pass runs** |
 
-Config is the persistent default; a conversational instruction overrides it either way. This is
-the repo's own stated instruction priority (`using-superpowers` § "Instruction Priority": user
-instructions outrank skill content) applied to configuration. The existing conservative-default
-detection discipline for the skip flags is unchanged — ambiguous intent is not a skip.
+Config is the persistent default; a conversational instruction overrides it either way — the repo's own
+instruction priority (`using-superpowers` § "Instruction Priority") applied to configuration. The
+conservative-default detection discipline is unchanged: ambiguous intent is not a skip.
 
 **Where the gate lives.** Responsibility splits cleanly and identically for both passes:
 
-- The **parent skill** owns *user intent*, exactly as it does today. Its existing skip detection
-  is widened from a boolean to a three-valued `user_intent` — `skip` | `force` | `none` — and
-  passed to the invoked skill. `force` is set only on an explicit affirmative instruction; the
-  conservative default for ambiguous intent remains `none`.
-- The **invoked skill** (`burndown-reviews`, `product-advisor`) owns the *config gate*. It
-  receives `stage` and `user_intent` and resolves the table above: `skip` → return immediately;
-  `force` → run; `none` → run iff `stage` is listed in its `*.stages` value.
+- The **parent skill** owns *user intent*, as today. Its skip detection widens from a boolean to a
+  three-valued intent — `skip` | `force` | `unset`. `force` is set only on an explicit affirmative
+  instruction; the conservative default for ambiguous intent is `unset`.
+- **Two independent values, never one.** `burndown_skip` becomes **`burndown_intent`** and `advisor_skip`
+  becomes **`advisor_intent`**; they are *not* collapsed into one shared value. The independence is a
+  load-bearing guarantee in the live skills and survives verbatim in force: brainstorming's "A user may
+  skip one review and keep the other — the two flags are independent", and the same sentence in
+  `writing-plans` and in `subagent-driven-development` (whose § "Product Advisory Pass" *depends* on it —
+  it re-derives `diff_paths` precisely because the burndown pass may have been skipped while the advisor
+  pass runs). Any combination is legal: skip the burndown and keep the advisor, force one, leave the
+  other `unset`.
+- The **invoked skill** (`burndown-reviews`, `product-advisor`) owns the *config gate*. It receives
+  `stage`, **its own** intent value, and `resolved_config` (§ "Resolution order"), and resolves the table
+  above: `skip` → return immediately; `force` → run; `unset` → run iff `stage` is listed in the `*.stages`
+  value it reads from `resolved_config`.
 
-This puts the gate at one site per pass rather than three, and keeps each skill's stage policy in
-the file that already owns it. A config-gated no-op returns a one-line "skipped by config"
-notice so the parent's reporting contract is still satisfied.
+This puts the gate at one site per pass rather than three, keeping each skill's stage policy in the file
+that already owns it. A config-gated no-op returns a one-line "skipped by config" notice — a **third**
+skip case beside `No suggestions.` and an intent skip, which the parents' downstream prose widens to cover
+(§ Changes) — so the parent's reporting contract is still satisfied.
 
-**Carve-out:** the `standalone` stage — the `/product-advisor` slash command and direct user
-invocation — **ignores `advisor.stages` entirely**. Invoking it *is* the explicit request, and by
-the rule above explicit intent wins. `advisor.stages` only governs the three checkpoint-driven
-passes.
+**Carve-out:** the `standalone` stage — the `/product-advisor` slash command and direct user invocation —
+**ignores `advisor.stages` entirely**. Invoking it *is* the explicit request, and explicit intent wins.
+`advisor.stages` governs only the three checkpoint-driven passes.
 
 ### `workflow_escalation` (default `enabled`)
 
-When `disabled`, escalation sites never take the dynamic-Workflow branch. They fall through to the
-remedies already documented alongside each one — provide more context and re-dispatch, break the
-task into smaller pieces, or escalate to the human. **No new fallback logic is introduced**; every
-one of those paths exists today as the pre-escalation default. `escalating-to-workflows` gains one
-line stating that the whole skill is inert when this is `disabled`.
+**This section is the single canonical statement of the escalation gate. Nothing in § Changes restates
+it, and no per-site gate text is added at any escalation site.**
+
+**One mechanism, one gate.** `skills/escalating-to-workflows/SKILL.md` — the skill every escalation site
+already routes through — gains one line stating that the whole skill is **inert** when `workflow_escalation`
+is `disabled`, and that escalation sites fall through to their documented non-Workflow remedies. **That line
+is authoritative for every escalation site.** The live sites are deliberately **not enumerated here**:
+§ Verification's escalation-site grep derives them and its output is the authority, because a hand-maintained
+list in this spec goes stale against the skills it describes. Gating a subset would be worse than gating
+none — half-gating is how a reader concludes the ungated sites are deliberately exempt. Every site inherits
+the flag by routing through the skill.
+
+**Every escalation decision is a dispatching orchestrator's, so the flag reaches every site — but the
+orchestrator does not always hold `resolved_config`:** `dispatching-parallel-agents` is entered directly by
+the session and is neither a `resolved_config` consumer nor a self-resolving top-level entry. **A consult
+with no `resolved_config` available therefore defaults to `enabled`** — the shipped value, and today's
+behavior — never falling through to the non-Workflow remedy, which would leave such a site permanently
+non-escalating whatever the user configured: exactly the half-gating ruled out above.
+
+**The user-visible consequence, which must be disclosed and not buried:** `workflow_escalation = disabled`
+governs only consults reached from a run that holds `resolved_config`. A fan-out entered directly by the
+session — `dispatching-parallel-agents`, today the one such site — still escalates. The knob is therefore
+not an absolute kill switch, and § Changes requires this sentence to appear in `config/spandapowers.md`
+beside the key, so a user reading "exactly `enabled` or `disabled`" is not misled about its reach. The prompt-template
+sites are orchestrator-facing for **two different reasons; do not state it as one blanket claim.** Verified
+**by fence position**: `spec-reviewer-prompt.md` line 63 (fence closes at line 61) and
+`code-quality-reviewer-prompt.md` line 26 (fence spans lines 9–18) sit outside the block those files hand to
+the subagent, so SDD, the dispatcher, reads them. Verified **by who decides**: `delegate-prompt.md` lines 29
+and 104 are read by the delegate, itself the orchestrator of its own leaves, holding `resolved_config` under
+either branch of question 2; `code-reviewer.md` lines 112 and 114 get **no fence argument — that file has no
+Task-tool block at all, so its whole text is the prompt delivered to a full-tool-access reviewer** and are
+orchestrator-facing on the *decision* instead: whether to escalate *this single-reviewer dispatch* is always
+settled by the dispatching SKILL.md before dispatch, never inside the reviewer's own turn. That file is
+therefore **the one prompt template edited for this flag** (§ Changes), restating both lines as addressed to
+the dispatcher — otherwise the kill switch leaks at both of its sites. So `workflow_escalation` is still
+**never interpolated into a prompt template**, the carve-out staying scoped to the two escalation-panel model
+values; any site where the *subagent* decides must be re-shaped so the orchestrator decides, not patched by
+interpolating the flag.
+
+**Fallback when disabled.** Sites fall through to the remedies already documented beside them — more
+context and re-dispatch, break the task into smaller pieces, or escalate to the human. That is *almost*
+always a pre-existing path, but **not universally**: **SDD BLOCKED case 2**
+(`subagent-driven-development/SKILL.md` line 125, "If the task requires more reasoning") names the dynamic
+Workflow as its *only* documented remedy, so disabling escalation would leave it with no branch. Its
+fallback when `workflow_escalation` is `disabled` is **escalate to the human** — case 4's remedy, the one
+genuinely new fallback here, written into the SDD edit rather than left implicit.
 
 ## Invariants that must be re-expressed
 
-Four invariants are currently phrased in terms of Fable specifically and stop being well-formed
-once the model is configurable.
+Four invariants are phrased in terms of Fable specifically and stop being well-formed once the model is
+configurable.
 
 ### I1 — Reviewer diversity
 
-`reviewer-a` and `reviewer-b` MUST resolve to different models. Cross-model review diversity is
-the entire reason the pair exists.
+`reviewer-a` and `reviewer-b` **SHOULD** resolve to different models. Cross-model review diversity is the
+entire reason the pair exists — but a collapsed pair is a **supported-but-warned configuration**, not an
+error. Deliberately not a MUST: nothing enforces it, and nothing should. An implementer must not add
+enforcement, substitution, or a hard failure here.
 
-The existing carve-out prose in step A ("**Deliberate carve-out — do not 'consistency-fix'**") is
-rewritten from model names to role names: the pairing is intentional cross-*model* diversity
-between two distinct roles; do not collapse it to one.
-
-**If a user override collapses them,** the orchestrator emits a one-line warning at dispatch and
-**proceeds as configured**. It does not silently substitute a different model — the user is in
-control, and a silent override would be a worse failure than a degraded pair.
-
-The parenthetical about the escalated review panels being a separate gated carve-out is
+The carve-out prose in step A ("**Deliberate carve-out — do not 'consistency-fix'**") is rewritten from
+model names to role names: intentional cross-*model* diversity between two distinct roles; do not collapse
+it to one. The parenthetical about the escalated review panels being a separate gated carve-out is
 load-bearing and is preserved, restated in role terms.
+
+**If a user override collapses them,** the orchestrator emits a one-line warning **at the run's single
+config-resolution point** — the run-start resolution step § Changes adds — and **proceeds as configured**.
+Because resolution happens exactly once per run, the warning fires **once per stage-driven run (three per
+feature cycle), plus once per direct `requesting-code-review` invocation** — that entry is a top-level
+resolver (§ "Resolution order"), is not tied to a stage, and may recur any number of times per cycle. Each
+run warns once however many files consume `reviewer-a`/`reviewer-b` (§ Verification derives that set by
+grep; do not hand-count it here), whereas warning at dispatch would emit `burndown.rounds + 1` identical
+lines per stage — **24 per feature cycle** at the default cap, against 3. It does not silently substitute a
+different model: a silent override would be a worse failure than a degraded pair.
 
 ### I2 — The "no more capable model" claim
 
-`skills/subagent-driven-development/SKILL.md` currently asserts:
-
-- "there is no more capable model than Fable, so the lever is multi-agent decomposition"
-- "the lever is not a bigger model (there isn't one)"
-
-Both claims stop being true by construction once the model is configurable. They are rewritten to
-preserve the behavioral push without the factual dependency:
-
-- "the lever is not swapping in a bigger model — it is escalating that leaf to a dynamic Workflow"
-- the "(there isn't one)" parenthetical is dropped
-
-This is tuned behavior-shaping content, so the edit is deliberately minimal: **the imperative
-survives verbatim; only its justification clause changes.** The § "Model Selection" heading and
-its "no per-task model selection" claim are also rewritten — per-task selection remains
-unsupported, but the models now come from config roles rather than a hardcoded name.
+`skills/subagent-driven-development/SKILL.md` asserts "there is no more capable model than Fable, so the
+lever is multi-agent decomposition" and "the lever is not a bigger model (there isn't one)". Both stop
+being true by construction once the model is configurable, and are rewritten to preserve the behavioral
+push without the factual dependency: "the lever is not swapping in a bigger model — it is escalating that
+leaf to a dynamic Workflow", the "(there isn't one)" parenthetical dropped. This is tuned behavior-shaping
+content, so the edit is minimal: **the imperative survives verbatim; only its justification clause
+changes.** § "Model Selection" and its "no per-task model selection" claim are also rewritten — per-task
+selection remains unsupported, but the models come from config roles rather than a hardcoded name.
 
 ### I3 — The Claude Code ≥ 2.1.170 floor
 
-Currently stated unconditionally in burndown step A, because `fable` was hardcoded there. It is
-no longer a property of the burndown skill — it is a property of the *value* `fable`. It moves
-into `config/spandapowers.md`, next to the model table, restated conditionally: configuring
-`fable` for any role requires Claude Code ≥ 2.1.170 (verified floor); on builds without `fable`
-support the dispatch fails loudly at validation rather than silently downgrading.
+Stated unconditionally in burndown step A today because `fable` was hardcoded there. It is a property of
+the *value* `fable`, not of the burndown skill, so it moves into `config/spandapowers.md` beside the model
+table, restated conditionally: configuring `fable` for any role requires Claude Code ≥ 2.1.170 (verified
+floor); on builds without `fable` support the dispatch fails loudly at validation rather than silently
+downgrading.
 
 ### I4 — Unknown slugs
 
-Covered in § "Validation" above. Documented in the config file; no defensive code path.
+Covered in § "Validation". Documented in the config file; no defensive code path.
 
 ## Changes (live content only)
 
@@ -278,142 +425,309 @@ Line numbers are pre-edit and will shift during implementation.
 
 ### New: `config/spandapowers.md`
 
-The two tables from § "The configuration surface", plus: the resolution order, the per-row
-fallback rule, the `burndown.rounds` ≥ 1 constraint, the I1 diversity invariant, the I3 Fable
-version floor, and the I4 no-validation note. This file is the single source of truth for
-operational policy and is written to be read directly by a user.
+The two tables from § "The configuration surface", plus the resolution order, the per-row fallback rule,
+§ Validation's recognized-values table and warn-on-fallback rule, the I1 diversity invariant, the I3
+Fable version floor, and the I4 no-validation note. Single source of truth for operational policy,
+written to be read directly by a user.
 
-### `skills/burndown-reviews/SKILL.md`
+**Required disclosure beside `workflow_escalation`:** the reach limitation stated in § `workflow_escalation`
+— the flag governs only consults reached from a run holding `resolved_config`, so a fan-out entered
+directly by the session still escalates. A user must not read "exactly `enabled` or `disabled`" as an
+absolute kill switch.
 
-The bulk of the change.
+**Downstream Codex sync.** `config/` is a new top-level directory, and `scripts/sync-to-codex-plugin.sh`
+(the `EXCLUDES=( ... )` array, lines 44–76) excludes specific top-level paths from the downstream Codex
+plugin. `config/` is **not** added to that list — `config/spandapowers.md` **ships** to Codex and every
+other harness build (§ "Resolution order" → harness scope). No sync-script edit is required; this line
+puts the ship-it decision on the record rather than leaving it an accident of the exclusion list.
 
-- **Frontmatter description:** "Drives Fable + Opus reviewers concurrently" → role-based wording
-  that names no model.
-- **§ Inputs:** delete the `fixer_model` bullet entirely (line 21); add a `user_intent` input
-  (`skip` | `force` | `none`) per § "Where the gate lives". Add a short § "Configuration" noting
-  that `reviewer-a`, `reviewer-b`, `fixer`, `burndown.rounds`, and `burndown.stages` resolve from
-  `config/spandapowers.md` per the resolution order, once per run.
+### `skills/burndown-reviews/SKILL.md` — the bulk of the change
+
+- **Frontmatter description:** "Drives Fable + Opus reviewers concurrently" → role wording, naming no model.
+- **§ Inputs:** delete the `fixer_model` bullet (line 21); add a `burndown_intent` input
+  (`skip` | `force` | `unset`) per § "Where the gate lives"; add a **`resolved_config`** input passed by
+  the invoking parent, plus a short § "Configuration" noting that `reviewer-a`, `reviewer-b`, `fixer`,
+  `burndown.rounds` and `burndown.stages` are read from it, that this skill owns them, and that a missing
+  `resolved_config` is a loud failure naming the parent — never a local re-resolution.
 - **§ Loop execution, before the loop:** resolve the `burndown.stages` gate against `stage` and
-  `user_intent`; on a config-gated skip, return the one-line notice without dispatching.
-- **§ Spec, authority paragraph** (line 28): repoint from the 2026-06-10 Fable-swap spec to this
-  spec. The paragraph's function is unchanged — this skill file remains authoritative for model
-  selection over the 2026-05-04 burndown spec's pseudocode, dispatch table, and its user-voice
-  fixer-override feature.
+  `burndown_intent`; on a config-gated skip return the one-line notice without dispatching.
+- **§ Spec, authority paragraph** (line 28): repoint from the 2026-06-10 Fable-swap spec to this spec and
+  **widen its stated scope**. It claims authority over the 2026-05-04 burndown spec for *model selection*
+  only; the skill now also diverges from that spec on **round count** (`burndown.rounds` replaces its
+  7-round pseudocode) and **stage gating** (which that spec does not contemplate). It must therefore read
+  as authoritative for all three over that spec's pseudocode, dispatch table, and user-voice
+  fixer-override feature — otherwise a reader sent there "for the why and the edge cases" hits a
+  conflicting round cap with no precedence rule.
 - **Loop initialization** (line 39): `fixer_model_for_stage = fable   # fixed for all stages; not
-  tunable` → resolve from config, with the comment updated to match.
+  tunable` → **`fixer_model_resolved`**, taken from config, comment updated to match. Renaming off the
+  `fixer_model_*` stem is deliberate — it keeps § Verification's `fixer_model` grep unambiguous.
 - **Loop bound** (line 42): "For each round 1 through 7" → `1 through burndown.rounds`.
-- **Step A** (line 46): `model="fable"` / `model="opus"` → the resolved `reviewer-a` /
-  `reviewer-b` models. Finding-ID stamps `fable-r{round}-{n}` / `opus-r{round}-{n}` →
-  `a-r{round}-{n}` / `b-r{round}-{n}`. Carve-out prose rewritten per I1.
-- **Step A version-floor note** (line 48): removed here; relocated to `config/spandapowers.md`
-  per I3.
-- **Step F** (line 64): "`model=fixer_model_for_stage` (always `fable`)" → "(resolved from
-  config)".
-- **Round-number generalization** — seven sites where the literals `7` / `8` are inline:
-  line 42 (loop bound, above), line 71 ("round 8 still runs" on fatal abort), line 75
-  (non-progress short-circuit, "round 8 still runs"), line 77 ("After the loop (round 8 —
-  inventory pass)"), line 79 (`fable-r8-{n}` / `opus-r8-{n}` initial-inventory stamps), line 84
-  ("8 for the initial inventory"), line 104 (trajectory report: "Round-8 inventory rows",
-  "round 8 doesn't judge or fix"). All become `burndown.rounds + 1`. The adjacent
-  "Do NOT hardcode" warnings at lines 79 and 84 are retained and extended to cover the configured
-  cap.
+- **Step A** (line 46): `model="fable"` / `model="opus"` → the resolved `reviewer-a` / `reviewer-b`;
+  finding-ID stamps `fable-r{round}-{n}` / `opus-r{round}-{n}` → `a-r{round}-{n}` / `b-r{round}-{n}`;
+  carve-out prose rewritten per I1; the line-48 version-floor note removed here, relocated per I3.
+- **Step F** (line 64): "`model=fixer_model_for_stage` (always `fable`)" →
+  "`model=fixer_model_resolved` (from config)".
+- **Round-number generalization** — **eight** literals derived from the default cap, each restated as an
+  expression in `burndown.rounds` per § "`burndown.rounds`": line 42 (loop bound, above); line 71 and
+  line 75 ("round 8 still runs", on fatal abort and on the non-progress short-circuit); line 77 ("After
+  the loop (round 8 — inventory pass)"); line 79 (`fable-r8-{n}` / `opus-r8-{n}` inventory stamps **and**
+  the post-extension example "(e.g., `r18` after 10 extension rounds concluding at round 18)"); line 84
+  ("8 for the initial inventory"); line 94 (§ Voice tunables — "sequential numbering (round 9, 10, ...)",
+  where `9` is `burndown.rounds + 2`); line 104 (trajectory report: "Round-8 inventory rows", "round 8
+  doesn't judge or fix"). The line-79 `r18` example is **retained, not deleted**, restated so its
+  arithmetic is visibly derived (`rounds + 1 + 10` extension rounds = `r18` at the default cap) — the
+  worked example is what makes the adjacent "Do NOT hardcode `r8`" warning land. Those "Do NOT hardcode"
+  warnings (lines 79, 84) are retained and extended to cover the configured cap.
 - **Round-8 merge variables** (line 80): `final_fable + final_opus` → `final_reviewer_a +
-  final_reviewer_b`. This removes the same-name/different-referent collision the Fable swap
-  introduced against the 2026-05-04 spec's pseudocode (where `final_opus` denotes the *first*
-  reviewer), which that spec had to paper over with a correspondence map. New map, spec-side
-  only: 2026-05-04 `final_opus` → `final_reviewer_a`; 2026-05-04 `final_sonnet` →
-  `final_reviewer_b`.
+  final_reviewer_b`, removing the same-name/different-referent collision the Fable swap introduced against
+  the 2026-05-04 spec's pseudocode (where `final_opus` denotes the *first* reviewer) and that spec papered
+  over with a correspondence map. New map, spec-side only: `final_opus` → `final_reviewer_a`,
+  `final_sonnet` → `final_reviewer_b`.
 
-### Burndown call sites (three files)
+### Burndown and advisor call sites — the flag rename
 
-`skills/brainstorming/SKILL.md` (checklist step 8.3, line 53),
-`skills/writing-plans/SKILL.md` (line 153),
-`skills/subagent-driven-development/SKILL.md` (line 290):
+**The rename is exhaustive, not site-counted.** `burndown_skip` → `burndown_intent` and `advisor_skip` →
+`advisor_intent` at **every occurrence of the two flags under `skills/`** — enumerate them with
+`grep -rno 'burndown_skip\|advisor_skip' skills/` and work that output line by line; it is the authority, not
+any count here (§ Verification), and its one exemption is the eval-record file `test-scenarios.md`. Several
+lines carry a flag twice, so **check off occurrences, not lines, or some are missed.**
 
-- Drop the `fixer_model=fable` argument from the invocation.
-- Widen the existing skip detection from a boolean `burndown_skip` / `advisor_skip` to the
-  three-valued `user_intent` (`skip` | `force` | `none`) and pass it to the invoked skill. The
-  conservative default is unchanged: ambiguous intent resolves to `none`, not `skip`. The stage
-  gate itself is **not** added here — it lives in the invoked skill per § "Where the gate lives".
+**Do not work from a fixed per-skill site count.** The flags appear in preconditions, in re-check guards
+far from them, *and* inside prose rules that go stale silently if the name changes under them — SDD line
+298 re-derives `diff_paths` "because that pass is skipped when `burndown_skip` is true", and brainstorming
+line 59 is a context-file existence guard keyed on the burndown having been skipped. Both are load-bearing
+and must be updated in place.
+
+The principal sites, which additionally change *shape*:
+
+| file | burndown precondition | advisor precondition | burndown re-check / invoke | advisor re-check / invoke |
+|---|---|---|---|---|
+| `skills/brainstorming/SKILL.md` | L24 | L26 | L50 / L53 (checklist step 8, sub-step 8.3) | L54 (step 9 — re-check and invoke on one line) |
+| `skills/writing-plans/SKILL.md` | L21 | L23 | L151 / L153 | L159 (§ "Product Advisory Pass") |
+| `skills/subagent-driven-development/SKILL.md` | L47 | L48 | L284 / L290 | L296 (§ "Product Advisory Pass") |
+
+- **Preconditions** (L24/L26, L21/L23, L47/L48): widen each boolean to its own three-valued intent, each
+  `skip` | `force` | `unset`. The conservative default is unchanged — ambiguous intent resolves to
+  `unset`, not `skip`. The "the two flags are independent" sentence in each advisor precondition is
+  **preserved**, restated in the new names.
+- **Re-check sites** (L50, L151, L284 burndown; L54, L159, L296 advisor): each `if <flag> is true … skip
+  this section` becomes `if <intent> == skip`. The re-check-here / last-write-wins discipline is
+  otherwise unchanged.
+- **Run-start resolution — each of these three files is the top-level entry for its stage**, so each
+  gains a run-start step: resolve both config sections per § "Resolution order", hold `resolved_config`
+  for the run, and **compare the resolved `reviewer-a` and `reviewer-b`, emitting I1's collapsed-pair
+  warning when they are equal** — this step is the only site that check lives at. They own no keys; they
+  own *resolution*, and are the only producers of the run-level value the invoked skills read. New step
+  in `brainstorming` and `writing-plans`; in SDD it merges with the `implementer` / `task-reviewer`
+  resolution **this spec adds at SDD run start (a fifth Pre-flight step)** — SDD is both resolver and
+  forwarding parent. On question 2's *not reachable* branch, `writing-plans` and SDD resolve at run start
+  **only when session-hosted**: invoked inside the delegate they instead declare a `resolved_config`
+  input and take the value from `delegate-prompt.md`, failing loudly if it is absent.
+- **Burndown invocations** (L53, L153, L290): drop the `fixer_model=fable` argument; pass
+  `burndown_intent` **and `resolved_config`**. The latter is the sole source for the `reviewer-a`,
+  `reviewer-b`, `fixer`, `burndown.rounds` and `burndown.stages` values `burndown-reviews` reads at loop
+  start; omit it and the invoked skill fails loudly per § "Resolution order".
+- **Advisor invocations** (L54, L159, L296): pass `advisor_intent` **and `resolved_config`** (the source
+  for `advisor` and `advisor.stages`). These are separate dispatches from the burndown invocations;
+  without them the advisor never receives its gate input or its config.
+- **Research-spike delegation** — `brainstorming/SKILL.md` L43, the REQUIRED SUB-SKILL invocation of
+  `delegating-research-spikes`: pass `resolved_config` **and `burndown_intent`** — the former the sole source
+  of the `research-delegate` model on **either** branch of question 2 (the host picks the delegate's model
+  regardless), the latter what that skill forwards into its own step-3 host burndown. It is not a top-level
+  entry and has no other source; omit either and the spike run fails loudly.
+- **Downstream "nothing was written" / result-line prose — a third skip case.** Moving the gate into the
+  invoked skill adds *skipped by config* alongside `No suggestions.` and an intent skip; each parent's
+  post-gate prose contemplates only the latter two — `brainstorming/SKILL.md` line 57 ("On a
+  `No suggestions.` run or when `advisor_skip` was set, nothing was written — skip the commit", then the
+  mandated result line `product-advisor: spec, {n} new, {m} resurfaced, {k} folded in`),
+  `writing-plans/SKILL.md` lines 163 and 169, and `subagent-driven-development/SKILL.md` line 311. After a
+  pure rename a config-gated skip leaves `advisor_intent == unset`, so each rule reads as "something *was*
+  written" while the parent has no `{n}`/`{m}` for the mandated line. Each widens to **three** cases, and
+  on a config-gated skip the parent reports the invoked skill's "skipped by config" notice **verbatim, in
+  place of the counted result line** — inventing no counts, driving no gate questions, attempting no
+  backlog commit. Same widening for the burndown prose (SDD line 298, brainstorming line 59, above).
+- The stage gate itself is **not** added at any of the six burndown/advisor sites — it lives in the
+  invoked skill per § "Where the gate lives".
 
 ### `skills/subagent-driven-development/SKILL.md`
 
 - **§ Model Selection** (line 109): "All SDD subagents run **Fable**" → the implementer resolves
-  `implementer`; the spec-compliance, code-quality, and final reviewers resolve `task-reviewer`.
-  "There is no cheaper/faster tier and no per-task model selection" → per-task selection remains
-  unsupported; wording updated to reference config roles.
-- **Line 105:** drop the "(there isn't one)" parenthetical per I2.
-- **BLOCKED handling** (lines 124–125): "re-dispatch (still Fable)" → "(same model)";
-  "there is no more capable model than Fable" → rewritten per I2.
-- **Final-review escalation panel** (line 278): "**Fable + Opus** — review-diversity carve-out"
-  → the `reviewer-a` + `reviewer-b` roles. Gated on `workflow_escalation`.
+  `implementer`; the spec-compliance, code-quality and final reviewers resolve `task-reviewer`. "There is
+  no cheaper/faster tier and no per-task model selection" → per-task selection stays unsupported, wording
+  referencing config roles.
+- **Line 111** — "the lever is not a bigger model (there isn't one) — it is escalating that leaf to a
+  dynamic Workflow": drop the parenthetical per I2; the rest survives verbatim. (Locate it by that text,
+  not by line number: line 105 is the closing fence of the preceding graphviz block.)
+- **BLOCKED handling** (lines 124–125): case 1's "re-dispatch (still Fable)" → "(same model)"; case 2's
+  Fable claim rewritten per I2, plus its `workflow_escalation`-disabled fallback (escalate to the human)
+  as specified in § "`workflow_escalation`".
+- **Code-quality reviewer dispatch** (`code-quality-reviewer-prompt.md` lines 11 and 26): this path
+  dispatches through `requesting-code-review/code-reviewer.md` and inherits its escalation guidance, so SDD
+  must **resolve `reviewer-a` / `reviewer-b` and interpolate both into the prompt** at dispatch, exactly as
+  `requesting-code-review/SKILL.md` does. Otherwise an escalated code-quality review reaches
+  `code-reviewer.md` line 114 with both role values unresolved.
+- **Final-review escalation panel** (line 278): "**Fable + Opus** — review-diversity carve-out" → the
+  `reviewer-a` + `reviewer-b` roles, resolved by this skill at panel dispatch.
 
-### `skills/requesting-code-review/code-reviewer.md`
+### `skills/requesting-code-review/`
 
-- **Escalation panel** (line 114): "**Fable + Opus** — a deliberate review-diversity carve-out,
-  the only non-Fable model permitted here" → the `reviewer-a` + `reviewer-b` roles, with the
-  carve-out restated in role terms. Gated on `workflow_escalation`.
+- `code-reviewer.md` **escalation block (lines 112–114)** — the one prompt-template file this design
+  edits, for two separate reasons. Line 114's "**Fable + Opus** — a deliberate review-diversity carve-out,
+  the only non-Fable model permitted here" → the `reviewer-a` + `reviewer-b` roles, carve-out restated in
+  role terms; **both values are interpolated by whichever orchestrator dispatched this template** (§ "Who
+  resolves what, and when"). Separately: this file carries **no Task-tool fence**, so its whole text
+  reaches a full-tool-access reviewer — restate lines 112 and 114 as what the **dispatching orchestrator**
+  decides before dispatch, so the reviewer cannot read them as licence to spawn a Workflow itself
+  (§ "`workflow_escalation`"). No gate text and no flag value is added here.
+- `SKILL.md`: a direct code-review request is a **top-level entry**, so this file gains the same run-start
+  step as the three stage entries — resolve both sections per § "Resolution order", hold
+  `resolved_config`, and emit I1's warning on a collapsed `reviewer-a`/`reviewer-b`. Line 43: interpolate
+  both resolved values into the `code-reviewer.md` prompt at dispatch.
 
 ### `skills/delegating-research-spikes/`
 
-- `SKILL.md` (line 54): "Dispatch the delegate on model **fable**" → the resolved
-  `research-delegate` model.
-- `delegate-prompt.md` (line 27): "**You run on model `fable`.**" → a model-agnostic statement of
-  the delegate's runtime. The adjacent Dynamic-Workflow opt-in bullet gains the
-  `workflow_escalation` gate.
+- **§ Inputs:** declare **`resolved_config`** and **`burndown_intent`** inputs passed by the invoking parent
+  (`brainstorming` L43), plus the fail-loudly-naming-the-parent rule when `resolved_config` is absent,
+  mirroring `burndown-reviews` § Inputs. Always a sub-skill, never a top-level entry: it never self-resolves.
+- **Step 3's host burndown** (`SKILL.md` line 46; line 109 lists it again as the REQUIRED SUB-SKILL) is a
+  **live `burndown-reviews` invocation**: pass `resolved_config` **and** `burndown_intent`, both forwarded
+  verbatim from what this skill received at `brainstorming` L43 — the spike-spec burndown is part of the
+  host's spec run and inherits its intent and stage gate. Omit either and every spike run aborts at step 3.
+- `SKILL.md` (line 54): "Dispatch the delegate on model **fable**" → the `research-delegate` model
+  resolved from `resolved_config`. `delegate-prompt.md` (line 27): "**You run on model `fable`.**" → a
+  model-agnostic statement of the delegate's runtime.
+- **Conditional hand-off:** if question 2 in § "Resolution order" resolves to *not reachable*, the
+  delegate prompt additionally carries the run's resolved models and limits, for its internal
+  `writing-plans`, SDD and burndown passes — and, so the hand-off has a receiver, `writing-plans/SKILL.md`
+  and `subagent-driven-development/SKILL.md` each declare a `resolved_config` input under that condition
+  (§ Changes → Run-start resolution), consumed instead of self-resolving when invoked inside the delegate.
+- **Flag-rename fallout — these files mandate the old flag *by name*, so renaming it orphans the rule.**
+  `background-delegate-profile.md` lines 50, 57 (the intercept-table row citing "the 'Never set
+  `burndown_skip`' rule above") and 270, plus `delegate-prompt.md` line 120 ("Run full burndown on both
+  internal passes — **never set `burndown_skip`**") all restate as: **never set `burndown_intent = skip`**
+  on either internal burndown. The correct value is `unset`, not `force` — the rule exists to stop the
+  delegate *suppressing* a burndown, not to let it override the user's configured `burndown.stages`.
 
 ### `skills/product-advisor/SKILL.md`
 
-- **Frontmatter description:** drop "(Fable+light at spec/plan, Opus+deep at impl)" and the
-  standalone "(Opus)"; describe depth only.
-- **Dispatch mapping** (lines 98–100): both branches resolve the `advisor` role for the model;
-  the stage → **depth** mapping is unchanged and remains the single source of truth.
-- **Before step 1 (Announce):** resolve the `advisor.stages` gate against `stage` and
-  `user_intent` per § "Where the gate lives", with the `standalone` carve-out — `stage=standalone`
-  bypasses the gate unconditionally. On a config-gated skip, return the one-line notice without
-  reading the backlog or dispatching.
+- **Frontmatter description:** drop "(Fable+light at spec/plan, Opus+deep at impl)" and the standalone
+  "(Opus)"; describe depth only.
+- **§ Inputs** (lines 20–27): a **closed input list** that today declares no gate input, so the gate cannot
+  be resolved without amending it. Add an `advisor_intent` input (`skip` | `force` | `unset`) and a
+  **`resolved_config`** input, mirroring the two `burndown-reviews` § Inputs bullets, plus the same short
+  § "Configuration" note for `advisor` and `advisor.stages`, including the fail-loudly rule. (At
+  `stage=standalone` the skill is the top-level entry and resolves for itself — warning per I1 on a
+  collapsed pair; the input is how the three checkpoint-driven stages get their value.)
+- **Line 29** — the standalone paragraph's "`advisor_skip` does not apply (the user explicitly asked for
+  it)": renamed to `advisor_intent` and restated as the standalone carve-out of § "Where the gate lives"
+  (`stage=standalone` bypasses both the intent check and `advisor.stages`).
+- **Dispatch mapping** (lines 98–100): both branches resolve the `advisor` role for the model; the
+  stage → **depth** mapping is unchanged and remains the single source of truth.
+- **Before step 1 (Announce):** resolve the `advisor.stages` gate against `stage` and `advisor_intent`
+  per § "Where the gate lives", with the `standalone` carve-out. On a config-gated skip, return the
+  one-line notice without reading the backlog or dispatching.
 
 ### `skills/escalating-to-workflows/SKILL.md`
 
-- One line: the skill is inert when `workflow_escalation` is `disabled`; escalation sites fall
-  through to their documented non-Workflow remedies.
+Add the single inert-when-`disabled` line specified in § "`workflow_escalation`". This skill owns the flag;
+no per-site gate text is added anywhere else. It reads `workflow_escalation` from the `resolved_config` held
+by the orchestrator consulting it, and is **exempt from the generic fail-loudly rule** (§ "Resolution
+order"): with no config available at a consult it defaults to `enabled`, never aborting the run.
 
 ### `agents/` (three descriptions)
 
-`burndown-reviewer.md`, `burndown-fixer.md`, `product-advisor.md`: rewrite the `description`
-frontmatter to name roles rather than models. `model: inherit` is unchanged in all three (and in
-`code-reviewer.md`, which needs no edit).
+`burndown-reviewer.md`, `burndown-fixer.md`, `product-advisor.md`: rewrite the `description` frontmatter to
+name roles rather than models. `model: inherit` is unchanged in all three (and in `code-reviewer.md`).
 
 ### `tests/burndown-reviews/MANUAL-VERIFICATION.md`
 
 - Test prompt (line 14): drop `fixer_model=fable` from the invocation.
-- Add a config-resolution verification case: set a user-level `~/.claude/spandapowers.md`
-  overriding `burndown.rounds`, confirm the loop honors it and the trajectory report's round
-  count matches.
+- **Generalize the file's own pass criteria off the default cap.** Line 19 ("Loop returns 'clean' before
+  round 7, OR hits round 8 inventory …") and line 22 ("If the loop fails to converge (round 8 residual
+  …)") hardcode the shipped default; restate both as `burndown.rounds` / `burndown.rounds + 1`, so a
+  tester running the new `burndown.rounds = 3` case is not reading criteria naming rounds that will never
+  occur. The test file is not exempt from the stale-literal defect § Verification polices in the skill.
+- Add a config-resolution case: set a user-level `~/.claude/spandapowers.md` overriding
+  `burndown.rounds`, confirm the loop honors it and the trajectory report's round count matches.
+- **That case must specify teardown, as a step of the test, not a footnote** — unlike the file's
+  disposable `/tmp` fixtures it writes a **real, persistent file in the tester's home directory** that
+  would silently alter every later burndown run on that machine. Back up any existing
+  `~/.claude/spandapowers.md` (e.g. to `….bak`) before writing the override; on completion delete the test
+  file and restore the backup if one existed, stated as a required final step.
+- Add a second case exercising the **plugin-default path with no user file present** (§ Verification).
+  The backup step above already leaves the machine in that state, so the two cases compose.
+
+### `README.md` — discovery surface
+
+Config is persistent, user-editable policy, and nothing else in this change tells a user it exists: a
+`RELEASE-NOTES.md` entry is an announcement, not a discovery surface. Add a short section (after
+§ "Updating", alongside the other post-install topics) naming **both** paths —
+`<plugin-root>/config/spandapowers.md` (shipped defaults) and `~/.claude/spandapowers.md` (user override)
+— the override semantics (partial, per-row, user file wins), the fact that the user file is read live
+while the in-plugin file requires a version bump, and a pointer to `config/spandapowers.md` for the full
+key list. The config file is the reference; the README is the pointer.
 
 ### `RELEASE-NOTES.md` and version
 
-Add an entry describing the configuration surface and the Fable-free defaults, and note the
-breaking change: the `fixer_model` parameter no longer exists. Bump the version so the plugin
-snapshot cache picks up `config/spandapowers.md`.
+Add an entry describing the configuration surface and the Fable-free defaults, noting the breaking change
+(the `fixer_model` parameter no longer exists). Bump the version so the snapshot cache picks up `config/`.
 
 ## Out of scope
 
 - **Historical specs stay unmodified.** `2026-06-10-fable-model-swap-design.md`,
-  `2026-07-24-product-advisor-design.md`, and `2026-05-04-burndown-reviews-design.md` record what
-  was true when written. Where the burndown skill's authority note must trump the 2026-05-04
-  spec, it is repointed at this spec instead of the Fable-swap spec.
+  `2026-07-24-product-advisor-design.md` and `2026-05-04-burndown-reviews-design.md` record what was true
+  when written; only the burndown skill's authority note is repointed, at this spec.
 - **No `model: inherit` changes.** See § Non-goals.
-- **No new harness support and no third-party dependencies.** The config file is plain markdown
-  read by the agent; nothing is added to `package.json`.
+- **No new harness support and no third-party dependencies.** The config file is plain markdown read by
+  the agent; nothing is added to `package.json`.
 
 ## Verification
 
-- `grep -rni fable skills/ agents/ commands/ tests/` returns **nothing**. The only surviving live
-  mention of Fable in the repo is the I3 version-floor note in `config/spandapowers.md`; all
-  others are historical `docs/`.
-- `grep -rn 'fixer_model' skills/ tests/` returns nothing.
-- No live skill file names a concrete model slug outside `config/spandapowers.md`.
-- The `burndown-reviews` manual verification passes, including the new round-count override case.
-- Round-count generalization: no literal `7`-round or `8`-round reference survives in
-  `skills/burndown-reviews/SKILL.md` outside the shipped default in `config/spandapowers.md`.
+- **`grep -rni fable .` from the repo root** returns nothing outside three by-design survivals: the I3
+  version-floor note in `config/spandapowers.md`; **everything under `docs/`** — historical specs *and*
+  historical plans (`docs/superpowers/plans/2026-06-11-fable-model-swap.md`,
+  `docs/plans/`, `product-backlog.md`, and the plan this cycle itself produces); and existing
+  `RELEASE-NOTES.md` entries (line 33 today), an append-only record never rewritten — the new entry may
+  of course mention Fable. Repo-root scope is what makes those exemptions do real work.
+- `grep -rn 'fixer_model' skills/ tests/` returns **only** `fixer_model_resolved` occurrences inside
+  `skills/burndown-reviews/SKILL.md` — no `fixer_model=` argument and no `fixer_model_for_stage` survives
+  anywhere.
+- **Count occurrences, not lines:** `grep -rno 'burndown_skip\|advisor_skip' skills/ | wc -l` returns
+  **1** — `skills/delegating-research-spikes/test-scenarios.md` line 272, which keeps the old name because
+  it transcribes what a past run did. All **35 other occurrences** (of 36 today, on 28 lines) are renamed,
+  including the `delegating-research-spikes` sites naming the flag inside a prohibition. A
+  line-counting `grep -rn` would pass with eight occurrences unrenamed, so it is not the criterion.
+- **No dispatch site in an operational skill instruction names a concrete model slug.** Run the slug grep
+  at **repo-root scope**: no `model=` argument, agent-dispatch instruction, or "you run on model X"
+  statement names a slug anywhere. Exempt, and deliberately not edited (none appear in § Changes):
+  `config/spandapowers.md` (the one place slugs belong); `docs/` and `RELEASE-NOTES.md` (historical
+  record, above); `skills/delegating-research-spikes/test-scenarios.md` (eval record — 8 opus/sonnet
+  occurrences recording past runs); `skills/writing-skills/anthropic-best-practices.md` (vendored guidance
+  — quoted slugs only); and `tests/explicit-skill-requests/*.sh` (`--model haiku` drives the harness
+  under test, not a plugin dispatch).
+- **Coverage is derived, not counted.** This spec deliberately enumerates no site list; three greps do, and
+  **their output — never a count written here — is the authority.** (a) `grep -rn 'burndown-reviews\|product-advisor\|delegating-research-spikes' skills/`:
+  every line that *invokes* one of the three (rather than naming it in prose) passes `resolved_config`; work
+  it line by line. (b) `grep -rn 'escalating-to-workflows' skills/`: every hit but that skill's own frontmatter
+  `name:` line is a live escalation site, and none carries per-site gate text. (c) `grep -rn
+  'reviewer-a\|reviewer-b' skills/` after the edit: every consumer of the two roles, each taking its value from
+  `resolved_config`, none re-resolving, so I1's warning fires once per run whatever the set's size. Beyond (a):
+  no invoked skill reads a config file directly at `stage` ∈ {`spec`, `plan`, `impl`}; the only self-resolvers
+  are `product-advisor` standalone, a direct `requesting-code-review` request, and the delegate on question 2's
+  *reachable* branch. With `resolved_config` withheld the invoked skill **fails loudly naming the parent and
+  dispatches nothing** — except `escalating-to-workflows`, which defaults an unconfigured consult to `enabled`.
+- The `burndown-reviews` manual verification passes, including the new round-count override case and its
+  teardown.
+- **Plugin-default path exercised with no user file present.** With `~/.claude/spandapowers.md` moved
+  aside, a burndown run resolves every model and limit from `<plugin-root>/config/spandapowers.md`,
+  confirming question 1's chosen mechanism works on the named build. The user-override case does *not*
+  cover this: overriding `burndown.rounds` passes even if plugin-root resolution is entirely broken.
+- **Subagent reachability answered on the record.** A run that dispatches the background research delegate
+  demonstrates which branch of question 2 holds; build and result recorded alongside question 1's.
+- **Missing plugin config fails loudly.** With the plugin config file temporarily renamed and no user file
+  present, a run **fails naming the expected path** and dispatches nothing — it does not fall back to an
+  inline default (there are none). Same for a malformed `burndown.rounds` in the shipped file.
+- **Round-count generalization:** no round number written as a literal derived from the default cap
+  survives in `skills/burndown-reviews/SKILL.md` **or under `tests/burndown-reviews/`** — not only `7` and
+  `8` but `9` (SKILL.md line 94) and `18` (line 79), each expressed in terms of `burndown.rounds` or shown
+  as visibly derived arithmetic. The only literal cap in the repo is the shipped default.
