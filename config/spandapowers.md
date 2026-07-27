@@ -1,11 +1,11 @@
 # Spandapowers configuration
 
-Operational policy for the spandapowers plugin: which model each dispatch role uses, and how
-much review work runs. You can edit this file to change the shipped defaults — but an edit here
-takes effect **only after a version bump refreshes the installed plugin snapshot**, so until then
-`/spandapowers:config` and every run keep reporting the old value. Prefer overriding from one of
-the two optional layers below: they are read live, take effect on the next run, and survive plugin
-upgrades.
+Operational policy for the spandapowers plugin: which model each dispatch role uses, how much
+review work runs, and which optional passes are on. You can edit this file to change the shipped
+defaults — but an edit here takes effect **only after a version bump refreshes the installed
+plugin snapshot**, so until then `/spandapowers:config` and every run keep reporting the old
+value. Prefer overriding from one of the two optional layers below: they are read live, take
+effect on the next run, and survive plugin upgrades.
 
 **Config controls how much work runs, never how the work is judged.** Judgment thresholds,
 retry counts and merge rules are deliberately not configurable.
@@ -72,9 +72,9 @@ always available, because invoking it is the explicit request.
 when `brainstorming` writes a spec or `writing-plans` writes a plan, and whether a supersession
 prompt fires on a strong topic match.
 
-- `enabled` — register, and ask once on a strong match. In a non-interactive run (`claude -p`,
-  cron) this degrades to `quiet` automatically: there is nobody to answer a prompt.
-- `quiet` — register, never prompt. Supersession is marked by hand while browsing. Choose this if
+- `enabled` — register, and ask once on a strong match. **In a non-interactive run (`claude -p`,
+  cron) this degrades to `quiet` automatically**: there is nobody to answer a prompt.
+- `quiet` — register, never prompt. Supersession is marked by hand in `/backlog`. Choose this if
   the prompt is unwelcome but you still want the index.
 - `disabled` — do not register at all. `/backlog`'s reconcile pass becomes the only route into the
   index.
