@@ -11,6 +11,27 @@ A **leaf** is a spot where a skill dispatches a *single* `Task` to do one unit o
 
 The rule: **at a leaf, if the work is complex, dispatch a Workflow instead of a single agent.** The Workflow researches → implements → verifies the leaf to a higher bar and returns the *same artifact shape* the single agent would have, so the surrounding composition is unchanged. **Default is single-agent. Escalation is the exception.**
 
+## The escalation switch
+
+**This skill is inert when `workflow_escalation` is `disabled`.** When it is, no escalation
+site takes the dynamic-Workflow branch; each falls through to the non-Workflow remedy already
+documented beside it — provide more context and re-dispatch, break the task into smaller
+pieces, or escalate to the human. **This line is authoritative for every escalation site**, and
+no site carries its own gate text.
+
+The value is read from the `resolved_config` held by the orchestrator consulting this skill.
+**This skill is exempt from the generic fail-loudly rule:** with no config available at a
+consult — for instance a fan-out entered directly by the session, which is neither a config
+consumer nor a self-resolving top-level entry — the consult **defaults to `enabled`**, the
+shipped value and today's behavior. It never aborts the run and never falls through, because a
+site permanently unable to escalate whatever the user configured is exactly the half-gating
+this design rules out.
+
+**Consequence, stated plainly:** `disabled` governs only consults reached from a run that
+resolved config. A fan-out entered directly by the session still escalates. This is documented
+beside the key in `config/spandapowers.md` so a user does not read the knob as an absolute
+kill switch.
+
 ## When to escalate — the empirical trigger (primary)
 
 Predicting complexity up front is unreliable. The preferred trigger is *empirical*: dispatch the leaf single-agent first, and escalate the **same** leaf to a Workflow only on a demonstrated-difficulty return. "Demonstrated difficulty" is leaf-type-aware:
