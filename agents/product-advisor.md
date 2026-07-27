@@ -1,7 +1,7 @@
 ---
 name: product-advisor
 description: |
-  Product-lens advisor for a Superpowers-driven artifact (spec, plan, impl, or standalone). Dispatched by the product-advisor skill — as Fable at spec/plan (light) and Opus at impl and standalone (deep). Reads the artifact and the open backlog, returns product/functional suggestions (missing capabilities, natural feature surfaces, product risks, UX friction) — never implementation tweaks. Does not edit code, the artifact, or the backlog.
+  Product-lens advisor for a Superpowers-driven artifact (spec, plan, impl, or standalone). Dispatched by the product-advisor skill on the `advisor` config role — light depth at spec/plan, deep at impl and standalone. Reads the artifact and the open backlog, returns product/functional suggestions (missing capabilities, natural feature surfaces, product risks, UX friction) — never implementation tweaks. Does not edit code, the artifact, or the backlog.
 model: inherit
 ---
 
