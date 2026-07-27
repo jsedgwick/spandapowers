@@ -53,6 +53,7 @@ limits
   burndown.stages      spec,plan,impl   shipped
   advisor.stages       spec             project
   workflow_escalation  enabled          shipped
+  ...
 ```
 
 **Replay every warning the resolution produced**, each naming its originating file:
