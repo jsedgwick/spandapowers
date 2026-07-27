@@ -42,8 +42,9 @@ Task 13 builds the first group. Task 14 builds the second. The spec's tier-1 bul
 | `skills/backlog/SKILL.md` | create | All four modes, the index schema, the ranking rules |
 | `commands/backlog.md` | create | Thin delegator; routes `index <path>` to `register` |
 | `skills/product-advisor/SKILL.md` | modify | `observed:` increment + entry-body carve-out |
-| `skills/brainstorming/SKILL.md` | modify | Five edits (run-start, step 6, step 8.1, step 9, step 10 ×3) |
-| `skills/writing-plans/SKILL.md` | modify | Two edits (plan-save `register`, Handoff commit broadening) |
+| `skills/brainstorming/SKILL.md` | modify | Six edits — precondition (e), run-start, step 6, step 8.1, step 9, step 10 (two sites, three edits: both widenings plus the new resolution wording) |
+| `skills/writing-plans/SKILL.md` | modify | Three edits (plan-save `register`, Advisory-Pass commit broadening, Execution Handoff carve-out) |
+| `tests/backlog/check-config-rows.sh` | create | Asserts the two config rows land in all four touch points |
 | `tests/backlog/fixtures/` | create | Fixture trees for the mechanical checks |
 | `tests/backlog/run-fixture-tests.sh` | create | The mechanical tier-1 runner |
 | `tests/skill-triggering/run-test.sh` | modify | Optional output-content assertion |
@@ -80,10 +81,11 @@ check "backlog_surfacing in limits table"      "$CFG" '^\| *`?backlog_surfacing`
 check "backlog_registration in limits table"   "$CFG" '^\| *`?backlog_registration`? *\| *`?enabled`? *\|'
 check "backlog_surfacing recognized values"    "$CFG" 'backlog_surfacing.*exactly.*enabled.*disabled'
 check "backlog_registration recognized values" "$CFG" 'backlog_registration.*exactly.*enabled.*quiet.*disabled'
-check "backlog_registration prose explains quiet" "$CFG" '`quiet`'
+check "backlog_registration prose explains quiet" "$CFG" 'quiet.*register, never prompt'
 echo "commands/config.md:"
-check "scaffold mentions backlog_surfacing"    "$CMD" 'backlog_surfacing'
-check "scaffold mentions backlog_registration" "$CMD" 'backlog_registration'
+# The scaffold list is NOT enumerated here — commands/config.md points at the
+# Recognized-values table so there is only ever one list to keep true.
+check "scaffold points at the Recognized values table" "$CMD" 'Recognized values'
 exit $fail
 ```
 
@@ -94,7 +96,9 @@ chmod +x tests/backlog/check-config-rows.sh
 - [ ] **Step 2: Run it to verify it fails**
 
 Run: `./tests/backlog/check-config-rows.sh`
-Expected: seven `FAIL:` lines, exit status 1.
+Expected: the five `config/spandapowers.md` checks all `FAIL:`, exit status 1. The
+`commands/config.md` pointer check may already pass if that file happens to name the table — its
+job is to stop a future engineer re-introducing an enumerated copy, not to fail first.
 
 - [ ] **Step 3: Add the two rows to the `limits` table**
 
@@ -145,19 +149,31 @@ In `config/spandapowers.md` § `### Recognized values`, extend the table:
 
 - [ ] **Step 6: Update the scaffold list**
 
-In `commands/config.md` § `## `scaffold` argument`, after the existing description, add:
+In `commands/config.md`, in the section describing the `scaffold` argument, after the existing
+description, add:
 
 ```markdown
-The emitted key list must stay in sync with `config/spandapowers.md` § "Recognized values". As of
-2026-07-27 that is: `reviewer-a`, `reviewer-b`, `fixer`, `implementer`, `task-reviewer`,
-`research-delegate`, `advisor`, `burndown.rounds`, `burndown.stages`, `advisor.stages`,
-`workflow_escalation`, `backlog_surfacing`, `backlog_registration`.
+"Every recognized key" means **every key in `config/spandapowers.md`'s `## models` and `## limits`
+tables** — those two tables are the single source of truth for *which* keys exist,
+and § "Recognized values" lists the legal values for them. Adding a row to `models` or `limits` is
+what makes `scaffold` emit the key.
 ```
+
+**Point at the two key tables, not at § "Recognized values".** That section is a *value* table, not a
+key list: it has no row for any of the seven `models` roles (they are covered by one catch-all row
+literally named `model rows`), and one of its rows names two keys at once
+(`` `burndown.stages`, `advisor.stages` ``). An agent emitting one key per row of it would scaffold a
+bogus `model rows` entry and silently drop all seven model roles.
+
+**Do not enumerate the keys here.** `commands/config.md` deliberately says "every recognized key"
+without listing them, so there is exactly one list to keep true. A second, hand-maintained copy
+would drift the next time a config row is added — including the two rows this very task adds. The
+spec's touch point 4 is satisfied by making the pointer explicit, not by duplicating the list.
 
 - [ ] **Step 7: Run the check to verify it passes**
 
 Run: `./tests/backlog/check-config-rows.sh`
-Expected: seven `ok:` lines, exit status 0.
+Expected: six `ok:` lines, exit status 0.
 
 - [ ] **Step 8: Verify the dispatch arithmetic is untouched**
 
@@ -183,7 +199,7 @@ git commit -m "feat(config): backlog_surfacing and backlog_registration rows"
 ```markdown
 ---
 name: backlog
-description: "Browse the product backlog and the document index together, and keep the index honest. Four modes — browse (the /backlog command), surface (topic-matched prior art at brainstorm run-start), register (self-registration when a spec or plan is written), reconcile (filesystem-vs-index diff). Zero subagent dispatch in every mode."
+description: "Use when asked to browse, search or review the product backlog or the document index — \"show me the backlog\", \"what's open\", \"what have we said about X\", \"is there a spec on this already\" — when a spec or plan has just been written and needs indexing, or at brainstorm run-start to surface prior art on the run's topic. Also use to reconcile the index against the filesystem. Zero subagent dispatch."
 ---
 
 # Backlog
@@ -206,10 +222,32 @@ authoritative. This file is the operational checklist.
 | Mode | Input | Output | Writes? |
 |---|---|---|---|
 | `browse` | optional query string | printed listing, then open conversation | only via an explicit accepted action |
-| `surface` | topic string | ≤3 docs + ≤3 items, or nothing | **no file write** — a yes sets `PB-NNNN` in run state; the caller writes `Promoted-from:` later |
-| `register` | path, keywords, hook, predecessor path (may be *none*) | one appended or updated index line | yes, ridden on the caller's commit |
+| `surface` | topic string, `resolved_config` | ≤3 docs + ≤3 items, or nothing | **no file write** — a yes sets `PB-NNNN` in run state; the caller writes `Promoted-from:` later |
+| `register` | path, keywords, hook, predecessor path (may be *none*), `resolved_config` | one appended or updated index line | yes, ridden on the caller's commit |
 | `reconcile` | none | diff report plus offers | only on acceptance |
+
+**Where `resolved_config` comes from.** `surface` reads `backlog_surfacing` and `register` reads
+`backlog_registration`, so both need the resolved config and neither may guess at it:
+
+- **`brainstorming` and `writing-plans` already hold a `resolved_config`** and already forward it to
+  every skill they dispatch that consumes a key. They pass it here the same way. No new resolution.
+- **`/backlog` invoked directly** holds no parent config, so it resolves the three layers itself —
+  the identical procedure `commands/config.md` performs. That resolution is pure file reading and
+  **costs zero dispatches**, so doing it here does not breach the zero-dispatch contract.
+- **If `resolved_config` is absent and cannot be resolved**, treat both keys as their shipped
+  default `enabled` and note it in one line. Per § "Error handling", a config read failure degrades;
+  it never blocks the caller's run.
+
+`browse` and `reconcile` take no config input: invoking `/backlog` *is* the explicit request, and
+neither key gates it.
 ```
+
+**The `description` is trigger-shaped on purpose.** `skills/writing-skills/SKILL.md` names a
+what-it-does summary as a tested trap — "descriptions that summarize workflow create a shortcut
+Claude will take" — and this skill has four modes, three of which fire from other skills rather than
+from a user sentence. Do not rewrite the description into a mode summary; the trigger phrasing is
+what makes both the `/backlog` route and the plain-language route ("show me the backlog") reach it,
+which is the affordance Task 9 relies on for harnesses that ship no `commands/` directory.
 
 - [ ] **Step 2: Write the index schema section**
 
@@ -449,8 +487,17 @@ outranks a `related` item — not inside one.
 
 - [ ] **Step 2: Verify**
 
-Run: `grep -nE 'direct|related|total|items print before documents' skills/backlog/SKILL.md | head`
-Expected: both band names, the totality statement, and the cross-noun rule all present.
+Run each separately — the bare words `direct` and `related` occur throughout ordinary prose, so an
+alternation over them proves nothing:
+
+```bash
+grep -n '^| `direct` |'          skills/backlog/SKILL.md
+grep -n '^| `related` |'         skills/backlog/SKILL.md
+grep -n 'so the order is \*\*total\*\*' skills/backlog/SKILL.md
+grep -n 'items print before documents'  skills/backlog/SKILL.md
+```
+Expected: exactly one hit from each command — the two band table rows, the totality statement, and
+the cross-noun rule.
 
 - [ ] **Step 3: Commit**
 
@@ -579,8 +626,12 @@ restored. `/backlog PB-0012 --all` additionally prints the entry's full history 
 
 - [ ] **Step 3: Verify**
 
-Run: `grep -nE 'never falls back|cuts where inbound|stays open' skills/backlog/SKILL.md`
-Expected: all three rules present.
+```bash
+grep -nE 'Neither falls back|cuts where inbound|stays open' skills/backlog/SKILL.md
+```
+Expected: three hits — the no-fallback rule, the document-section cutoff, and the stays-open rule.
+The pattern is `Neither falls back` because that is the wording Step 1 writes; do not edit the prose
+to match a different pattern.
 
 - [ ] **Step 4: Commit**
 
@@ -669,10 +720,10 @@ batch** — the fortieth hook in one sitting is a worse hook than the first. Sin
 document-matching case rests on hooks being *distilled* rather than thin, a batch that produces
 tired hooks defeats the feature more thoroughly than not backfilling at all.
 
-So **batching is the default guidance, not the fallback**: offer the backfill **ten documents at a
-time, newest first**, and ask whether to continue after each batch. Taking them all at once remains
-available for anyone who wants it; declining entirely is always available, and the declined-path
-memory means the offer does not then nag.
+So **batching is the default guidance, not the fallback**: offer the backfill
+**ten documents at a time, newest first**, and ask whether to continue after each batch. Taking them
+all at once remains available for anyone who wants it; declining entirely is always available, and
+the declined-path memory means the offer does not then nag.
 ````
 
 - [ ] **Step 2: Verify**
@@ -709,8 +760,11 @@ is prompted for keywords and hook rather than the caller supplying them, that on
 path it updates that row in place rather than appending, and that its predecessor path is always
 *none*.
 
-Gated by `backlog_registration`: `enabled` registers and may prompt, `quiet` registers and never
-prompts, `disabled` does neither.
+Gated by `backlog_registration`, **read from the `resolved_config` the caller passes in** (§ "Modes"
+— `brainstorming` and `writing-plans` forward the config they already hold; `/backlog index <path>`
+resolves it itself): `enabled` registers and may prompt, `quiet` registers and never prompts,
+`disabled` does neither. Never re-derive the value by reading a config file when a caller supplied
+one — a second resolution can disagree with the parent's, and the parent's is authoritative.
 
 ### The supersession prompt
 
@@ -730,8 +784,8 @@ once — a spec, its plan, and an earlier revision of the same subject all match
 same topic. Ask about the **single strongest match only**. Other matches are left alone and can be
 marked superseded by hand while browsing. **"Ask once" means once per `register` call, not once per
 matching entry:** a document write must cost at most one interruption, or the prompt becomes the
-thing people disable. If you cannot separate two matches by strength, **ask about neither and say so
-in one line** — a coin-flip prompt is worse than no prompt.
+thing people disable. If you cannot separate two matches by strength,
+**ask about neither and say so in one line** — a coin-flip prompt is worse than no prompt.
 
 ### It must not misfire on a chain
 
@@ -766,8 +820,9 @@ is markable by hand while browsing.
   plan *template*, an instruction to whoever later executes the plan — so there is no plan-save
   commit to ride. Its **Execution Handoff** is the commit site. The commit already there sits
   *inside* the advisory block and is omitted on any of three (a `No suggestions.` run, an intent
-  skip, a config-gated skip); **as extended, the commit is unconditional with respect to those three
-  omit conditions** and its trigger broadens from "`product-backlog.md` is dirty" to "any of the
+  skip, a config-gated skip) — and it is stated **twice**, in § "Product Advisory Pass" and again in
+  § "Execution Handoff" (both statements in `skills/writing-plans/SKILL.md` are amended); **as extended, the commit is
+  unconditional with respect to those three omit conditions** and its trigger broadens from "`product-backlog.md` is dirty" to "any of the
   plan file, `doc-index.md`, or `product-backlog.md` is dirty", with the backlog folded in only if
   it too is dirty.
 ````
@@ -803,6 +858,9 @@ with, not the abandoned one.
 Output is deliberately quiet — **at most 3 documents and 3 items**, relevance floor applied, printed
 as a short block rather than the full browse layout. **On no match it prints nothing at all.**
 
+`backlog_surfacing` is read from the `resolved_config` `brainstorming` passes in (§ "Modes"), never
+re-resolved here.
+
 ### The item-link question
 
 ```
@@ -823,8 +881,8 @@ the existing `promoted-now` launch path already does when it carries `PB-NNNN` i
 Nothing new is introduced; a second producer is added to a value the run already holds.
 
 The `Promoted-from: PB-NNNN` line is written later, by `brainstorming`, at context-file creation
-time. See Task 11 for the exact clause edits — there are **three** sites, and missing any one
-silently loses the link.
+time. The three sites are in `skills/brainstorming/SKILL.md` — step 8 sub-step 1, step 10's
+context-file guard, and step 10's close-out flip. Missing any one silently loses the link.
 
 ### Suppression, stated signal by signal
 
@@ -849,8 +907,11 @@ design exists to prevent.**
 
 - [ ] **Step 2: Verify**
 
-Run: `grep -nE 'sets `PB-NNNN` in run state|still fires|prints nothing at all' skills/backlog/SKILL.md`
-Expected: the run-state rule, the per-signal table, and the silent-on-no-match rule all present.
+```bash
+grep -nE 'sets .PB-NNNN. in run state|still fires|prints nothing at all' skills/backlog/SKILL.md
+```
+Expected: the run-state rule, the three `still fires` rows of the per-signal table, and the
+silent-on-no-match rule all present.
 
 - [ ] **Step 3: Commit**
 
@@ -923,18 +984,72 @@ always recoverable**, because reconcile independently rediscovers it from the fi
 
 - [ ] **Step 2: Verify the whole skill file is coherent**
 
-Run:
+Assert the sections by name, not by count. A bare `grep -c '^## '` reads **14** on a correctly-built
+file, because the literal `## Declined` line inside the fenced sample in Task 2 Step 3 matches too —
+a count assertion here fails on correct work and teaches the engineer to ignore it.
+
 ```bash
-wc -l skills/backlog/SKILL.md
-grep -c '^## ' skills/backlog/SKILL.md
 head -4 skills/backlog/SKILL.md
+for s in "Overview" "Modes" "The index file" "What is indexable" \
+         "Inbound reference count" "Ranking" "browse\` mode" "reconcile\` mode" \
+         "register\` mode" "surface\` mode" "Remaining write paths" "Commits" \
+         "Error handling"; do
+  grep -q "^## .*$s" skills/backlog/SKILL.md && echo "  ok: $s" || echo "  MISSING: $s"
+done
+grep -nE 'TODO|TBD|FIXME' skills/backlog/SKILL.md || echo "no placeholders"
+wc -l skills/backlog/SKILL.md
 ```
-Expected: valid YAML frontmatter with `name: backlog`; roughly 9–11 `##` sections; no `TODO`/`TBD`.
+Expected: valid YAML frontmatter with `name: backlog`; thirteen `ok:` lines and no `MISSING:`;
+`no placeholders`.
 
-Run: `grep -nE 'TODO|TBD|FIXME' skills/backlog/SKILL.md || echo "no placeholders"`
-Expected: `no placeholders`.
+- [ ] **Step 3: Run the skill through `writing-skills`**
 
-- [ ] **Step 3: Commit**
+The spec's § "Constraints carried" requires the new skill to follow `skills/writing-skills`, and
+this is the first point at which the file is complete enough to check. Invoke
+**`spandapowers:writing-skills`** over `skills/backlog/SKILL.md` and apply what it returns.
+
+**What must survive the pass verbatim.** Tasks 2–7 verified each of these by exact `grep`, and every
+one of those greps ran *before* this step, so a reworded clause would sail through:
+
+- `description` stays **trigger-shaped** (Task 2 Step 1). If the pass suggests condensing it into a
+  summary of the four modes, that is the exact trap `writing-skills` itself documents — keep the
+  triggers.
+- `grep -vxF docs/superpowers/doc-index.md` — the registry exclusion in the inbound pipeline.
+- `terminates at the first` — the `## Declined` parse boundary.
+- ``| `direct` |`` and ``| `related` |`` — the two band table rows.
+- `so the order is **total**` and `items print before documents` — the ordering rules.
+- `Neither falls back`, `cuts where inbound`, `stays open` — the browse rules.
+- `renamed?`, `previously declined`, `ten documents at a time`, `never fires the supersession`.
+- `single strongest match`, `predecessor artifact`, `unconditional with respect`.
+- `sets `PB-NNNN` in run state`, `still fires`, `prints nothing at all`.
+- `ask about neither and say so in one line` — in **both** `register` and `surface`.
+
+Accept wording changes anywhere else; refuse them here and say so in the reply.
+
+- [ ] **Step 4: Re-run the earlier tasks' assertions against the post-pass file**
+
+A reworded load-bearing clause must fail the build, not pass silently. Re-run every verification
+command from Tasks 2–7 unchanged:
+
+```bash
+grep -n 'grep -vxF docs/superpowers/doc-index.md' skills/backlog/SKILL.md
+grep -n 'terminates at the first' skills/backlog/SKILL.md
+grep -n '^| `direct` |'  skills/backlog/SKILL.md
+grep -n '^| `related` |' skills/backlog/SKILL.md
+grep -n 'so the order is \*\*total\*\*' skills/backlog/SKILL.md
+grep -n 'items print before documents'  skills/backlog/SKILL.md
+grep -nE 'Neither falls back|cuts where inbound|stays open' skills/backlog/SKILL.md
+grep -nE 'renamed\?|previously declined|ten documents at a time|never fires the supersession' skills/backlog/SKILL.md
+grep -nE 'single strongest match|predecessor artifact|degrade|unconditional with respect' skills/backlog/SKILL.md
+grep -nE 'sets .PB-NNNN. in run state|still fires|prints nothing at all' skills/backlog/SKILL.md
+grep -c 'ask about neither and say so in one line' skills/backlog/SKILL.md
+```
+
+Expected: the same hits those tasks expected, plus **2** for the last command (one in `register`, one
+in `surface`). Any that now reads zero means the `writing-skills` pass reworded a clause the design
+depends on — restore that clause's exact wording before committing.
+
+- [ ] **Step 5: Commit**
 
 ```bash
 git add skills/backlog/SKILL.md
@@ -979,16 +1094,17 @@ auto-applied and a decline is remembered.
 **Read-only by default.** Browsing never mutates. If a discussion concludes in a real decision, the
 skill can apply it — but that is an explicit action, never a side effect of looking.
 
-## Name
-
-Invoke this as **`/spandapowers:backlog`** — the namespaced form.
-
-## Availability
-
-`commands/` is excluded from the downstream **Codex** plugin, but `.cursor-plugin/plugin.json` does
-ship it. The portable path is the plain-language affordance — "show me the backlog", "what have we
-said about clustering" — which works on any harness, since the skill does all the work.
+Invoke as `/spandapowers:backlog`. On harnesses that ship no `commands/` directory — the downstream
+**Codex** plugin excludes it, though `.cursor-plugin/plugin.json` does ship it — the portable route
+is plain language: "show me the backlog", "what have we said about clustering". Both reach the same
+skill, which is where all the work lives.
 ```
+
+**No section headings in this file.** Spec § "Architecture" says the command follows the shape
+`commands/product-advisor.md` already uses — plain prose. `commands/config.md`'s `## Name` section
+exists because the bare `/config` collides with a Claude Code built-in and users need telling to
+type the namespaced form; `/backlog` has no such collision, so the heading would be cargo-culted
+structure. The one portable-path sentence is folded into the prose instead.
 
 - [ ] **Step 2: Verify**
 
@@ -1029,13 +1145,33 @@ Expected: one hit, inside step 4's `re-observation` branch. The full clause read
 Change it to:
 
 ```markdown
-     - match with an `open` entry → **re-observation**: treat as `resurface PB-NNNN` (counted in `{m} resurfaced`); surface the entry's **stored** prose, discard the fresh derivation, and do not modify the entry body **except its `observed:` line, which is the one carve-out**: increment its count and set its date to `current_date`. No duplicate entry.
+     - match with an `open` entry → **re-observation**: treat as `resurface PB-NNNN` (counted in `{m} resurfaced`); surface the entry's **stored** prose, discard the fresh derivation, and do not modify the entry body **except its `observed:` line, which is the one carve-out**: increment its count and set its date to `current_date`. If the entry has no `observed:` line (every entry written before this change), **write one**, as `observed: 2 · last {current_date}` — the missing line reads as `1`, and this is its second observation. No duplicate entry.
 ```
 
 The carve-out must be explicit. Without it the sentence contains two contradictory instructions and
-the stricter one wins, so the increment silently never happens.
+the stricter one wins, so the increment silently never happens. The create-if-absent half matters
+just as much: every entry that predates this change lacks the line, so an increment-only rule would
+have nothing to increment on exactly the entries most likely to be re-observed.
 
-- [ ] **Step 3: Add the field to the backlog schema block**
+- [ ] **Step 3: Add `observed:` to what step 5 writes**
+
+Step 5 ("Persist") enumerates the fields a genuinely-new entry is written with — `PB-NNNN`,
+`status: open`, the verbatim `summary:`, the `origin:` stamp, the `value`/`suggestion` prose, and
+`decision: undecided`. **`observed:` is absent from that list, so without this edit no entry is ever
+born with the line** and Step 2's re-observation branch has nothing to find.
+
+In `skills/product-advisor/SKILL.md` step 5, in the sentence listing what each new entry carries,
+add `observed:` alongside `decision:`. The existing sentence
+
+> Each new entry is written `decision: undecided` (the spec/plan gate decides it in the same run, subject to the 4-item cap; impl leaves it `undecided`; standalone may decide it via the sweep).
+
+becomes:
+
+```markdown
+Each new entry is written `observed: 1 · last {current_date}` (its first observation is the one that created it — the same `{current_date}` the `origin:` stamp uses, obtained by running `date +%Y-%m-%d`, never recalled) and `decision: undecided` (the spec/plan gate decides it in the same run, subject to the 4-item cap; impl leaves it `undecided`; standalone may decide it via the sweep).
+```
+
+- [ ] **Step 4: Add the field to the backlog schema block**
 
 In `skills/product-advisor/SKILL.md` § "The backlog file", add to the sample entry, after
 `- summary:`:
@@ -1057,25 +1193,32 @@ And add this bullet after the `decision:` field bullet:
   on now.
 ```
 
-- [ ] **Step 4: Note the commit condition is unchanged**
+- [ ] **Step 5: Note the commit condition is unchanged**
 
-Add one sentence to § "Parent commit ownership", after its intro paragraph:
+Add one sentence to § "Parent commit ownership", **after the four per-stage bullets, at the end of
+the section**. Do not insert after the intro paragraph: it ends "Every stage has a named committer:"
+and the bullets are what that colon introduces.
 
 ```markdown
 An `observed:` increment dirties `product-backlog.md`, so it is picked up by each parent's existing
 "commit the backlog only if dirty" condition. **No new commit and no new commit condition.**
 ```
 
-- [ ] **Step 5: Verify**
+- [ ] **Step 6: Verify**
 
 Run:
 ```bash
 grep -n 'observed:' skills/product-advisor/SKILL.md
 grep -c 'one carve-out' skills/product-advisor/SKILL.md
+grep -c 'Each new entry is written `observed:' skills/product-advisor/SKILL.md
 ```
-Expected: the schema line, the field bullet, and the carve-out clause all present.
+Expected: `observed:` hits covering all four sites — the step-4 carve-out clause, the step-5 write
+list, the schema sample entry, and the field bullet; `1` for the carve-out; `1` for the write list.
+Read the line numbers rather than counting hits: the field bullet names the field more than once. If the
+step-5 hit is missing, entries are still being created without the line and the increment is dead
+code.
 
-- [ ] **Step 6: Commit**
+- [ ] **Step 7: Commit**
 
 ```bash
 git add skills/product-advisor/SKILL.md
@@ -1084,30 +1227,56 @@ git commit -m "feat(product-advisor): persist observed: count on re-observation"
 
 ---
 
-### Task 11: `skills/brainstorming/SKILL.md` — five edits
+### Task 11: `skills/brainstorming/SKILL.md` — six edits
 
 **Files:**
 - Modify: `skills/brainstorming/SKILL.md`
 
-**Three of these five widen the identical launch-parameter phrasing.** Missing any one silently
-loses the link on some runs — which is exactly the defect the spec's burndown caught twice. Do all
-three.
+**Three of the sites below carry the identical widened launch-parameter phrasing** — step 8.1, the
+step 10 context-file guard, and the step 10 close-out flip. Missing any one silently loses the link
+on some runs — which is exactly the defect the spec's burndown caught twice. Do all three.
 
-- [ ] **Step 1: Add the run-start surfacing precondition**
+- [ ] **Step 1: Add `backlog` to precondition (e)'s dispatch list**
 
-After the existing **Promoted-now launch check** precondition block, add:
+Precondition (e) carries an **enumerated** list of config-consuming skills, and Steps 2 and 3 below
+add two `backlog` invocations (`surface` and `register`) that consume config keys. Leave the list
+alone and it is stale the moment this lands. Change:
+
+> e. Forward `resolved_config` to every skill you dispatch that consumes a config key — `burndown-reviews`, `product-advisor`, `delegating-research-spikes`. Dispatches that consume no key get nothing.
+
+to:
+
+```markdown
+   e. Forward `resolved_config` to every skill you dispatch that consumes a config key — `burndown-reviews`, `product-advisor`, `delegating-research-spikes`, `backlog`. Dispatches that consume no key get nothing.
+```
+
+`backlog` is invoked, not `Task`-dispatched — it is host reasoning and costs zero dispatches — but it
+reads `backlog_surfacing` and `backlog_registration` from the forwarded value and must never
+re-resolve them, so it belongs in this list.
+
+- [ ] **Step 2: Add the run-start surfacing precondition**
+
+Insert **after the `Top-level detection` paragraph and the `This check is INDEPENDENT of
+advisor_intent` paragraph that closes the launch-check block** — that is, at the end of the
+precondition blocks, immediately before checklist item 1. Do not insert directly after the
+**Promoted-now launch check** paragraph itself: that would separate the check from the two
+paragraphs that qualify it.
 
 ```markdown
 **Topic surfacing (run start, precondition).** After the `promoted-now` launch check resolves —
 order matters, because launching a promoted item changes the run's topic — invoke the `backlog`
-skill in `surface` mode with the run's topic, unless `backlog_surfacing` resolves to `disabled` or
-a suppression signal applies (the per-signal table lives in `skills/backlog/SKILL.md`
+skill in `surface` mode with the run's topic **and `resolved_config`** (the same value you forward
+to every other config-consuming dispatch, per precondition (e) above — `surface` reads
+`backlog_surfacing` from it and must never re-resolve it), unless `backlog_surfacing` resolves to
+`disabled` or a suppression signal applies (the per-signal table lives in `skills/backlog/SKILL.md`
 § "Suppression, stated signal by signal"; the launch check's skip list is **not** inherited
 wholesale). It prints at most 3 documents and 3 items, or nothing at all on no match, and may ask
-one item-link question. On yes it sets `PB-NNNN` in run state — it writes no file. Zero dispatch.
+one item-link question. On yes it sets `PB-NNNN` in run state — it writes no file. Zero dispatch:
+`surface` is host reasoning, not a `Task` call, so precondition (e)'s forwarding rule applies
+without the dispatch count moving.
 ```
 
-- [ ] **Step 2: Add `register` to step 6**
+- [ ] **Step 3: Add `register` to step 6**
 
 Change checklist item 6 from:
 
@@ -1118,10 +1287,10 @@ Change checklist item 6 from:
 to:
 
 ```markdown
-6. **Write design doc** — save to `docs/superpowers/specs/YYYY-MM-DD-<topic>-design.md`, invoke the `backlog` skill in `register` mode for that path (passing the originating idea or handoff document as `predecessor path` when this run was seeded from one, else *none*), and commit — the index line rides this commit, no new commit is created
+6. **Write design doc** — save to `docs/superpowers/specs/YYYY-MM-DD-<topic>-design.md`, invoke the `backlog` skill in `register` mode for that path (passing the originating idea or handoff document as `predecessor path` when this run was seeded from one, else *none*, and `resolved_config`, from which `register` reads `backlog_registration`), and commit — the index line rides this commit, no new commit is created
 ```
 
-- [ ] **Step 3: Widen step 8 sub-step 1 — the PRIMARY write site**
+- [ ] **Step 4: Widen step 8 sub-step 1 — the PRIMARY write site**
 
 In checklist step 8, sub-step 1, change:
 
@@ -1133,15 +1302,18 @@ to:
 If this run was launched carrying `Promoted-from: PB-NNNN` **or has a `PB-NNNN` set in run state by run-start topic surfacing**, write that as a `Promoted-from: PB-NNNN` line in this file
 ```
 
-- [ ] **Step 4: Add the eligibility exclusion at step 9**
+- [ ] **Step 5: Add the eligibility exclusion at step 9**
 
-In checklist step 9, after "Hold that eligibility list for the user-review gate (next step)", add:
+Append **at the end of checklist item 9** — after its closing sentence "Do NOT add a second pause —
+the decision questions ride the existing spec-review gate." The phrase "Hold that eligibility list
+for the user-review gate (next step)" is mid-sentence; splitting there breaks the clause that
+follows it.
 
 ```markdown
 **Exclude a surfacing-linked `PB-NNNN` from that list.** If run-start topic surfacing linked this run to an entry, that entry is already bound to this run's outcome and the close-out at step 10 owns it. Leaving it in the list would let a "keep open" or "dismiss" answer at the gate be overwritten moments later by the close-out flip. `product-advisor`'s own eligibility computation is untouched — the exclusion is a fact about this run, not about the entry.
 ```
 
-- [ ] **Step 5: Widen both step 10 sites**
+- [ ] **Step 6: Widen both step 10 sites**
 
 In checklist step 10's **Context-file existence guard**, change:
 
@@ -1163,20 +1335,29 @@ to:
 if this run carries `Promoted-from: PB-NNNN` **or has a `PB-NNNN` set in run state by run-start topic surfacing**, flip that backlog entry `open → done` — with `resolution: promoted → spec at <path>` for a promoted launch, or `resolution: linked at brainstorm start → spec at <path>` for a surfacing-linked run, since nothing promoted the latter; the run found it
 ```
 
-- [ ] **Step 6: Verify all five edits landed**
+- [ ] **Step 7: Verify all six edits landed**
+
+**Count occurrences, not lines.** Two of the three widening sites — the step 10 **Context-file
+existence guard** and the step 10 **close-out flip** — live on the *same physical line* of
+`skills/brainstorming/SKILL.md` (step 10's promotion close-out paragraph is one long line). A
+`grep -c` counts matching lines and would read **2** on a fully correct file, sending you hunting a
+site that is not missing.
 
 Run:
 ```bash
-grep -c 'set in run state by run-start topic surfacing' skills/brainstorming/SKILL.md
+grep -o 'set in run state by run-start topic surfacing' skills/brainstorming/SKILL.md | wc -l
 grep -c 'linked at brainstorm start' skills/brainstorming/SKILL.md
 grep -c 'surface. mode' skills/brainstorming/SKILL.md
 grep -c 'register. mode' skills/brainstorming/SKILL.md
+grep -c 'research-spikes., .backlog' skills/brainstorming/SKILL.md
 ```
-Expected: **3** for the widening (step 8.1, step 10 guard, step 10 flip); 1 for the new resolution wording; 1 each for the two mode invocations.
+Expected: **3** for the widening (step 8.1, step 10 guard, step 10 flip); 1 for the new resolution wording; 1 each for the two mode invocations; 1 for `backlog` in precondition (e)'s enumerated list.
 
 If the first number is not exactly 3, one of the three sites was missed — find it before committing.
+To see which, run `grep -n 'set in run state by run-start topic surfacing' skills/brainstorming/SKILL.md`:
+it should report **two distinct line numbers**, the second one twice over in the `-o` count.
 
-- [ ] **Step 7: Commit**
+- [ ] **Step 8: Commit**
 
 ```bash
 git add skills/brainstorming/SKILL.md
@@ -1185,14 +1366,21 @@ git commit -m "feat(brainstorming): run-start surfacing, register, and run-state
 
 ---
 
-### Task 12: `skills/writing-plans/SKILL.md` — two edits
+### Task 12: `skills/writing-plans/SKILL.md` — three edits
 
 **Files:**
 - Modify: `skills/writing-plans/SKILL.md`
 
-- [ ] **Step 1: Add `register` at the plan-save step**
+**The commit is instructed twice, in two sections, and both must be amended.** § "Product Advisory
+Pass" states it once and § "Execution Handoff" states it again with its own omit clause. Editing only
+the first leaves the file saying "unconditional with respect to the three omit conditions" in one
+section and "Omit all of this on any of three" in the other — and on a `No suggestions.` run, the
+commonest path of all, the executor follows the second and the plan file plus its `doc-index.md` line
+sit uncommitted with no owner. Steps 2 and 3 are one fix at two sites; do not do either alone.
 
-Change:
+- [ ] **Step 1: Add `register` at the plan-save step, and add `backlog` to the run-start dispatch list**
+
+Two edits, both in `skills/writing-plans/SKILL.md`. First, the plan-save step. Change:
 
 ```markdown
 **Save plans to:** `docs/superpowers/plans/YYYY-MM-DD-<feature-name>.md`
@@ -1204,10 +1392,28 @@ to:
 ```markdown
 **Save plans to:** `docs/superpowers/plans/YYYY-MM-DD-<feature-name>.md`
 - (User preferences for plan location override this default)
-- After saving, invoke the `backlog` skill in `register` mode for that path, passing **the spec you wrote this plan from** as `predecessor path`. That input is what stops the supersession prompt misfiring on the spec → plan chain, which is a continuation and not a replacement. The index line is committed at the Execution Handoff (below) — writing-plans creates no plan-save commit.
+- After saving, invoke the `backlog` skill in `register` mode for that path, passing **the spec you wrote this plan from** as `predecessor path` and **`resolved_config`** (the same value you already forward to every config-consuming dispatch; `register` reads `backlog_registration` from it and must never re-resolve it). The predecessor input is what stops the supersession prompt misfiring on the spec → plan chain, which is a continuation and not a replacement. The index line is committed at the Execution Handoff (below) — writing-plans creates no plan-save commit. Zero dispatch: `register` is host file editing, not a `Task` call.
 ```
 
-- [ ] **Step 2: Broaden the Execution Handoff commit**
+Second, the run-start config-resolution list. `skills/writing-plans/SKILL.md`'s run-start block
+carries an **enumerated** list of config-consuming skills — the exact sibling of `brainstorming`'s
+precondition (e), which Task 11 Step 1 updates for the same reason. The edit above adds a
+config-consuming `backlog` invocation, so leaving the list alone makes it stale the moment this
+lands. Change:
+
+> 5. Forward `resolved_config` to every skill you dispatch that consumes a config key — `burndown-reviews`, `product-advisor`, `delegating-research-spikes`. Dispatches that consume no key get nothing.
+
+to:
+
+```markdown
+5. Forward `resolved_config` to every skill you dispatch that consumes a config key — `burndown-reviews`, `product-advisor`, `delegating-research-spikes`, `backlog`. Dispatches that consume no key get nothing.
+```
+
+`backlog` is invoked, not `Task`-dispatched — it is host reasoning and costs zero dispatches — but
+`register` reads `backlog_registration` from the forwarded value and must never re-resolve it, so it
+belongs in this list.
+
+- [ ] **Step 2: Broaden the commit in § "Product Advisory Pass"**
 
 In § "Product Advisory Pass", the commit sentence currently reads:
 
@@ -1219,16 +1425,51 @@ Add immediately after that sentence:
 **The plan file and its `doc-index.md` line are committed here too, and that commit is unconditional with respect to the three omit conditions above.** `writing-plans` has no other commit site — its "Step 5: Commit" is part of the plan *template*, an instruction to whoever later executes the plan — so an index line appended at plan-save would otherwise sit uncommitted with no named owner, on the commonest path of all (a `No suggestions.` advisor run). Stage and commit whenever **any** of the plan file, `docs/superpowers/doc-index.md`, or `docs/superpowers/product-backlog.md` is dirty, folding the backlog in only if it too is dirty.
 ```
 
-- [ ] **Step 3: Verify**
+- [ ] **Step 3: Carve the commit out of § "Execution Handoff"'s omit clause**
+
+This is the second statement of the same commit. In § "Execution Handoff", the sentence currently
+reads:
+
+> Apply each choice's transition (the decision-outcome set in the Product Advisory Pass section above), perform any fold-in edits to the plan, then commit the backlog if dirty — all before dispatching the execution skill. This exchange is the plan-stage advisory gate. Omit all of this on any of three: a `No suggestions.` run, an intent skip (`advisor_intent == skip`), or a config-gated skip where the invoked skill returned its "skipped by config" notice.
+
+Replace it with:
+
+```markdown
+Apply each choice's transition (the decision-outcome set in the Product Advisory Pass section above) and perform any fold-in edits to the plan — all before dispatching the execution skill. This exchange is the plan-stage advisory gate. **Omit the decision questions, the transitions and the fold-in edits** on any of three: a `No suggestions.` run, an intent skip (`advisor_intent == skip`), or a config-gated skip where the invoked skill returned its "skipped by config" notice. **The commit is not one of the things omitted.** Whatever the advisor did or did not return, stage and commit here whenever **any** of the plan file, `docs/superpowers/doc-index.md`, or `docs/superpowers/product-backlog.md` is dirty — folding the backlog in only if it too is dirty — before dispatching the execution skill.
+```
+
+The three omit conditions now scope to the advisory work only. The commit is stated once per section
+and says the same thing in both, which is the whole point of doing Steps 2 and 3 together.
+
+- [ ] **Step 4: Verify**
 
 Run:
 ```bash
 grep -c 'unconditional with respect to the three omit conditions' skills/writing-plans/SKILL.md
 grep -c 'predecessor path' skills/writing-plans/SKILL.md
+grep -o 'resolved_config' skills/writing-plans/SKILL.md | wc -l
+grep -c 'commit the backlog if dirty' skills/writing-plans/SKILL.md
+grep -c 'The commit is not one of the things omitted' skills/writing-plans/SKILL.md
+grep -o 'doc-index.md' skills/writing-plans/SKILL.md | wc -l
+grep -c 'research-spikes., .backlog' skills/writing-plans/SKILL.md
 ```
-Expected: 1 each.
+Expected: 1 each for the first two. The third must be **one greater** than it was before this task —
+capture the count before editing, since `writing-plans` already forwards `resolved_config` to
+several dispatches.
 
-- [ ] **Step 4: Commit**
+The fourth is the carve-out assertion and must read **0**: the unqualified "commit the backlog if
+dirty" phrasing must no longer appear anywhere in the file, because every surviving instance is a
+site still telling the executor to skip the plan-file commit on a `No suggestions.` run. (`grep -c`
+prints `0` and exits 1 when nothing matches — that exit status *is* the pass here.) The fifth is 1,
+and the sixth is **3** — one broadened commit condition per section (Steps 2 and 3), plus the
+descriptive "its `doc-index.md` line" mention inside Step 2's Advisory-Pass paragraph. If the fourth
+is not 0 or the sixth is under 3, one of the two sites was missed; do not commit until both are
+amended.
+
+The seventh is **1** — `backlog` appended to the run-start config-consuming list (Step 1's second
+edit). A `0` means that list is already stale.
+
+- [ ] **Step 5: Commit**
 
 ```bash
 git add skills/writing-plans/SKILL.md
@@ -1245,8 +1486,16 @@ git commit -m "feat(writing-plans): register at plan-save, unconditional handoff
 - Create: `tests/backlog/run-fixture-tests.sh`
 
 Scope, per "Test-tier reality" above: **only the genuinely mechanical parts.** Inbound counting,
-the reconcile set difference, the rename pairing, and fingerprint expiry. Parsing, ordering and
-banding are agent behaviour and belong to Task 14.
+the reconcile set difference, the rename pairing, the `## Declined` parse boundary as it affects
+those counts, and declined-fingerprint expiry. Parsing of *field content*, ordering and banding are
+agent behaviour and belong to Task 14.
+
+**Two traps this task exists to avoid, both of which the first draft of it fell into.** An
+assertion that compares a freshly-computed `git hash-object` against another freshly-computed
+`git hash-object` cannot fail under any implementation — it proves SHA-1 is a function, not that
+declines expire. And a set-difference that parses the whole index file swallows the `## Declined`
+rows, which is the very bug the skill's parse-boundary rule is written to prevent. Both are fixed
+below; do not simplify them back.
 
 - [ ] **Step 1: Build the inbound fixture tree**
 
@@ -1323,7 +1572,11 @@ echo "reconcile set difference:"
 R2="$HERE/fixtures/reconcile"
 indexable() { ( cd "$1" && find docs -name '*.md' \
     ! -name '*.context.md' ! -name 'product-backlog.md' ! -name 'doc-index.md' | sort ); }
-indexed() { ( cd "$1" && sed -n '/^| docs\//p' docs/superpowers/doc-index.md \
+# The `/^## /q` is the parse boundary, and it is the whole point of this test:
+# rows under `## Declined` are 4-column declined rows, not index rows. Without
+# the quit, the declined rows below are read as indexed paths and every count
+# below is wrong — the exact failure the skill's § "Parse boundary" warns about.
+indexed() { ( cd "$1" && sed -n '/^## /q; /^| docs\//p' docs/superpowers/doc-index.md \
     | awk -F'|' '{gsub(/ /,"",$2); print $2}' | sort ); }
 missing=$(comm -13 <(indexable "$R2") <(indexed "$R2") | grep -c . )
 unindexed=$(comm -23 <(indexable "$R2") <(indexed "$R2") | grep -c . )
@@ -1331,16 +1584,39 @@ assert_eq "one indexed path no longer on disk" 1 "$missing"
 assert_eq "one on-disk path not indexed"       1 "$unindexed"
 assert_eq "exactly one of each => rename offer is available" \
   "yes" "$( [ "$missing" -eq 1 ] && [ "$unindexed" -eq 1 ] && echo yes || echo no )"
+# The declined rows must not have leaked into the index parse. If the boundary
+# is missed, indexed() returns the declined paths too and `missing` reads 3.
+assert_eq "declined rows are not parsed as index rows" \
+  1 "$(indexed "$R2" | grep -c . )"
 
 echo "fingerprint expiry:"
 FP_FILE="$R2/docs/README.opencode.md"
-recorded=$(git hash-object "$FP_FILE")
-assert_eq "unchanged file keeps its fingerprint" "$recorded" "$(git hash-object "$FP_FILE")"
-tmp=$(mktemp); cp "$FP_FILE" "$tmp"; echo "edited" >> "$FP_FILE"
-changed=$(git hash-object "$FP_FILE")
-if [ "$recorded" != "$changed" ]; then echo "  ok: edited file changes fingerprint (decline expires)";
-else echo "  FAIL: edited file kept its fingerprint"; fail=1; fi
-cp "$tmp" "$FP_FILE"; rm -f "$tmp"
+IDX="$R2/docs/superpowers/doc-index.md"
+if [ ! -f "$FP_FILE" ] || [ ! -f "$IDX" ]; then
+  echo "  FAIL: reconcile fixture is missing — fingerprint checks cannot run"; fail=1
+else
+  # The fingerprint LITERAL as committed in the fixture's ## Declined block.
+  # Never recomputed: comparing git hash-object against itself cannot fail and
+  # would assert nothing about the feature.
+  recorded=$(sed -n '/^## Declined/,$p' "$IDX" \
+    | awk -F'|' '$2 ~ /README\.opencode\.md/ && $3 ~ /unindexed/ {gsub(/ /,"",$5); print $5}')
+  assert_eq "the fixture records a 40-char fingerprint for the declined unindexed row" \
+    40 "${#recorded}"
+  assert_eq "unmodified file still matches the recorded fingerprint (offer stays suppressed)" \
+    "$recorded" "$(git hash-object "$FP_FILE")"
+  # Mutate a COPY. The fixture is committed; an interrupt mid-test must not be
+  # able to leave it dirty, so it is never written to in the first place.
+  scratch="$(mktemp -d)"
+  cp "$FP_FILE" "$scratch/README.opencode.md"
+  printf 'edited\n' >> "$scratch/README.opencode.md"
+  changed=$(git hash-object "$scratch/README.opencode.md")
+  rm -rf "$scratch"
+  if [ "$recorded" != "$changed" ]; then
+    echo "  ok: edited content no longer matches the recorded fingerprint (offer goes live again)"
+  else
+    echo "  FAIL: edited content still matches the recorded fingerprint"; fail=1
+  fi
+fi
 
 exit $fail
 ```
@@ -1352,7 +1628,20 @@ chmod +x tests/backlog/run-fixture-tests.sh
 - [ ] **Step 3: Run it to verify it fails on the missing reconcile fixture**
 
 Run: `./tests/backlog/run-fixture-tests.sh`
-Expected: the inbound assertions pass; the reconcile assertions FAIL (fixture directory does not exist yet); exit status 1.
+
+Expected, precisely — the fixture directory does not exist yet, so:
+
+- both inbound assertions `ok:`;
+- **four** reconcile `FAIL:` lines — "one indexed path no longer on disk" (expected 1, got 0), "one
+  on-disk path not indexed" (expected 1, got 0), "exactly one of each => rename offer is available"
+  (expected yes, got no), and "declined rows are not parsed as index rows" (expected 1, got 0);
+- **one** fingerprint `FAIL:` line — "reconcile fixture is missing — fingerprint checks cannot run";
+- exit status 1.
+
+That last guard exists because without it the fingerprint comparison passes **vacuously** on a
+missing fixture: `git hash-object` on a nonexistent path yields the empty string, and the recorded
+literal parsed out of a nonexistent index file is also empty, so `"" = ""` reports `ok:` for a check
+that never ran. `stderr` noise from the failed `cd` and `git hash-object` is expected here.
 
 - [ ] **Step 4: Build the reconcile fixture**
 
@@ -1374,13 +1663,34 @@ cat > docs/superpowers/doc-index.md <<'EOF'
 
 | path | kind | declined | fingerprint |
 |---|---|---|---|
+| docs/README.opencode.md | unindexed | 2026-07-27 | 40c60a3c3404b9e1e16bcfe60a89b75a497263eb |
 | docs/superpowers/never.md | missing | 2026-07-27 | |
 EOF
 cd -
 ```
 
+Verify the recorded fingerprint literal is right before moving on — if the heredoc above is edited
+even by a trailing space, the hash changes and the fingerprint assertions fail for the wrong reason:
+
+```bash
+git hash-object tests/backlog/fixtures/reconcile/docs/README.opencode.md
+```
+Expected: `40c60a3c3404b9e1e16bcfe60a89b75a497263eb`, matching the fixture's declined row. If it does
+not match, **update the literal in the fixture to the printed value** — do not change the assertion
+to recompute it, which is what made the original check vacuous.
+
 `gone.md` is indexed but absent → one `missing`. `README.opencode.md` is present but unindexed →
 one `unindexed`. Exactly one of each, so the rename offer must be available.
+
+**Two declined rows, of two different kinds, on purpose.** The `unindexed` row is the only kind that
+carries a fingerprint (it is the only kind whose path still names a file), so it is the only row that
+can exercise the expiry rule at all. The `missing` row is there to keep the parse boundary honest:
+both must stay out of the index parse, or `missing` computes as 2, `unindexed` as 0, and the
+"declined rows are not parsed as index rows" assertion reads 3.
+
+Note that `README.opencode.md` is simultaneously on disk, unindexed, **and** declined. That is the
+real steady state after a user says no once — the reconcile set difference still reports it as
+unindexed, and it is the fingerprint check, not the set difference, that suppresses the re-offer.
 
 - [ ] **Step 5: Run it to verify it passes**
 
@@ -1409,8 +1719,9 @@ piece of test infrastructure this design adds: the harness today checks *whether
 
 - [ ] **Step 1: Extend the harness with output-content assertions**
 
-`tests/skill-triggering/run-test.sh` already extracts assistant text with `jq` for display. Add two
-optional arguments after `max-turns` and use that same extraction to assert.
+`tests/skill-triggering/run-test.sh` already extracts assistant text with `jq` for display. Add
+three optional arguments after `max-turns` — two assertion patterns and a working directory — and
+use that same extraction to assert. All three default to the script's current behaviour.
 
 Change the usage block and argument parsing at the top to:
 
@@ -1420,13 +1731,38 @@ PROMPT_FILE="$2"
 MAX_TURNS="${3:-3}"
 EXPECT_PATTERN="${4:-}"    # optional: assistant output MUST match this ERE
 FORBID_PATTERN="${5:-}"    # optional: assistant output must NOT match this ERE
+WORK_DIR="${6:-}"          # optional: run the session here (default: the output dir)
 
 if [ -z "$SKILL_NAME" ] || [ -z "$PROMPT_FILE" ]; then
-    echo "Usage: $0 <skill-name> <prompt-file> [max-turns] [expect-ere] [forbid-ere]"
-    echo "Example: $0 backlog ./prompts/query.txt 3 'PB-[0-9]{4}' 'supersede'"
+    echo "Usage: $0 <skill-name> <prompt-file> [max-turns] [expect-ere] [forbid-ere] [work-dir]"
+    echo "Example: $0 backlog ./prompts/query.txt 3 'PB-[0-9]{4}' '' \"\$(git rev-parse --show-toplevel)\""
     exit 1
 fi
 ```
+
+And change the `cd "$OUTPUT_DIR"` on the line before the `claude` invocation to:
+
+```bash
+cd "${WORK_DIR:-$OUTPUT_DIR}"
+```
+
+**Why this argument is required and not a nicety.** As it stands the harness `cd`s into
+`/tmp/superpowers-tests/<ts>/skill-triggering/<skill>/`, a directory containing nothing but
+`prompt.txt`. A session run there has no `product-backlog.md`, no `doc-index.md` and no spec, so:
+
+- the positive assertion `'PB-[0-9]{4}'` **can never match** — there is no backlog to print ids from;
+- `spec-to-plan-chain.txt` names a spec path the session cannot read, so its `'supersede'` forbid
+  assertion passes **vacuously**, asserting nothing at all.
+
+Defaulting `WORK_DIR` to empty preserves the existing behaviour exactly, so every current caller of
+`run-test.sh` is unaffected. `PROMPT_FILE` is read before the `cd`, so relative prompt paths keep
+working from wherever you invoke the script. `LOG_FILE` is an absolute path under `OUTPUT_DIR` and
+is likewise unaffected.
+
+**The session gets `--dangerously-skip-permissions` and now runs in your repo.** These tests read
+the backlog and the index; a `/backlog` session can also *write* them if a browse conversation
+concludes in an action. Run them on the feature worktree with a clean `git status`, and check
+`git status` afterwards.
 
 Then, immediately before the final `if [ "$TRIGGERED" = "true" ]` block, add:
 
@@ -1434,8 +1770,13 @@ Then, immediately before the final `if [ "$TRIGGERED" = "true" ]` block, add:
 # Content assertions over the assistant's actual output, not just the tool-use stream.
 CONTENT_OK=true
 if [ -n "$EXPECT_PATTERN" ] || [ -n "$FORBID_PATTERN" ]; then
+    # `|| true` is load-bearing: the script runs under `set -e`, the log holds
+    # stderr interleaved with the stream-json, and one grep-matched non-JSON
+    # line makes jq exit non-zero — which would kill the script mid-run with no
+    # verdict, indistinguishable from a real assertion failure. The pre-existing
+    # extraction below the results header is guarded the same way, with `|| echo`.
     ASSISTANT_TEXT=$(grep '"type":"assistant"' "$LOG_FILE" \
-        | jq -r '.message.content[]? | select(.type=="text") | .text' 2>/dev/null)
+        | jq -r '.message.content[]? | select(.type=="text") | .text' 2>/dev/null || true)
     echo ""
     echo "=== Content assertions ==="
     if [ -n "$EXPECT_PATTERN" ]; then
@@ -1506,11 +1847,25 @@ They exist because the things they check are host judgement, not pure functions 
 relevance banding, "stays silent" behaviour, and whether a prompt fires at all. The mechanical
 checks live in `../run-fixture-tests.sh` and are free.
 
+## Run them from this directory, against the repo root
+
+Every command below passes `$ROOT` as the harness's sixth argument — the working directory the
+headless session runs in. **Without it the session runs in an empty temp directory** containing only
+`prompt.txt`: there is no backlog to print ids from and no spec to read, so the positive assertions
+cannot match and the negative ones pass vacuously. Set it once:
+
+```bash
+ROOT="$(git rev-parse --show-toplevel)"
+```
+
+The session runs with `--dangerously-skip-permissions` in that directory. Start from a clean
+`git status` and check it again afterwards.
+
 ## The positive claims
 
 ```bash
 # /backlog reaches the skill and prints PB ids
-../../skill-triggering/run-test.sh backlog ./prompts/query.txt 3 'PB-[0-9]{4}'
+../../skill-triggering/run-test.sh backlog ./prompts/query.txt 3 'PB-[0-9]{4}' '' "$ROOT"
 ```
 
 ## The negative assertions — these matter most
@@ -1521,12 +1876,16 @@ documents surfaced for every topic. The tests worth writing are the silences.
 ```bash
 # Zero-match query prints the honest one-liner and NOT a padded list
 ../../skill-triggering/run-test.sh backlog ./prompts/zero-match.txt 3 \
-  'nothing in the backlog or index touches' 'PB-[0-9]{4}'
+  'nothing in the backlog or index touches' 'PB-[0-9]{4}' "$ROOT"
 
 # No supersession prompt on the spec -> plan chain
 ../../skill-triggering/run-test.sh writing-plans ./prompts/spec-to-plan-chain.txt 6 \
-  '' 'supersede'
+  '' 'supersede' "$ROOT"
 ```
+
+A forbid-only assertion is only meaningful if the session could have produced the forbidden string.
+For the spec → plan test that means the spec must be readable — which is exactly what `$ROOT` buys.
+If you ever see that test pass in under a few turns with no file reads in the log, it did not run.
 
 ## Still to be written
 
@@ -1562,15 +1921,18 @@ dropped:
 - **Importance ordering and collapse arithmetic** — deterministic given a fixture, but only an
   agent produces the ordering, so they are asserted here rather than mechanically.
 
-Assert these with a scratch repo plus the `expect`/`forbid` arguments added in Task 14 Step 1 — the
+Assert these with a scratch repo plus the `expect` / `forbid` arguments
+`../../skill-triggering/run-test.sh` takes as its 4th and 5th positional arguments — the
 warning-count claims in particular are output-content assertions, which is precisely what that
 extension exists for.
 ````
 
 - [ ] **Step 5: Run the two cheapest negative assertions**
 
-Run the two commands in the README's "negative assertions" section.
-Expected: both exit 0. **This costs two live sessions.**
+From `tests/backlog/live/`, set `ROOT="$(git rev-parse --show-toplevel)"` and run the two commands
+in the README's "negative assertions" section — **with the `"$ROOT"` argument**. Expected: both exit
+0. **This costs two live sessions**, and both are meaningful only because the session now runs in a
+tree that has a backlog and the spec in it. Check `git status` afterwards.
 
 If the zero-match test fails by printing PB ids, the relevance floor is not being honoured — that is
 a real defect in `skills/backlog/SKILL.md` § "Ranking", not a test problem.
@@ -1604,24 +1966,31 @@ Expected: `clean`.
 - [ ] **Confirm the three widening sites all landed**
 
 ```bash
-grep -c 'set in run state by run-start topic surfacing' skills/brainstorming/SKILL.md
+grep -o 'set in run state by run-start topic surfacing' skills/brainstorming/SKILL.md | wc -l
 ```
-Expected: exactly `3`.
+Expected: exactly `3`. **Use `grep -o | wc -l`, not `grep -c`.** Two of the three sites — the step
+10 context-file guard and the step 10 close-out flip — are on the same physical line, so `grep -c`
+counts lines and reads `2` on a fully correct file.
 
 - [ ] **Confirm nothing was created that should not have been**
 
 ```bash
+BASE="$(git merge-base main HEAD)"
 test -f docs/superpowers/doc-index.md && echo "ERROR: index was scaffolded" || echo "ok: no index scaffolded"
-git diff --stat main -- docs/superpowers/product-backlog.md
+git diff --stat "$BASE" -- docs/superpowers/product-backlog.md
 ```
-Expected: `ok: no index scaffolded`, and no diff against the backlog beyond the spec-gate commit already made.
+Expected: `ok: no index scaffolded`, and **no diff at all** on the backlog. Diff against the branch
+point, not `main`: the spec, the idea doc and the PB-0004 close-out are already committed on this
+branch, so a `main` comparison reports them as if this implementation had made them.
 
 - [ ] **Review the full diff**
 
 ```bash
-git diff main --stat
+git diff --stat "$(git merge-base main HEAD)"
 ```
-Expected: the twelve files in the File Structure table, plus the test files. Nothing else.
+Expected: the twelve entries in the File Structure table and nothing else — the test files are
+among those twelve. Commits made before this plan started (the spec, the idea doc, the PB-0004
+close-out) are below the merge base and correctly absent.
 
 ## Work branch
 
