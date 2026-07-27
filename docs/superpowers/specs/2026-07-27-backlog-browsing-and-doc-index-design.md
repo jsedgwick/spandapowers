@@ -349,7 +349,7 @@ prints before `checked` set.
 (`README.codex.md`, `testing.md`, `polyglot-hooks.md`), it falls back to the
 file's first-commit date, `git log --diff-filter=A --format=%ad --date=short -1 -- <path>`.
 **`--date=short` matters: it yields `YYYY-MM-DD`, the same shape as the filename prefix,
-so the two sources are directly comparable. Without it `%ad` emits a 30-character RFC-style date
+so the two sources are directly comparable. Without it `%ad` emits a long RFC-style date
 and the two age sources are not interchangeable.** For a document deleted and later re-added,
 this reports the re-add date rather than the original one — `-1` takes the newest matching commit.
 That is the intended reading: the current document's age, not its ancestor's. If neither resolves —
