@@ -333,9 +333,15 @@ A path may appear in the index **or** in `## Declined` under kind `unindexed`, n
 a declined path removes its `unindexed` row. The other two kinds are declines about rows already in
 the index and coexist with them.
 
-**Parse boundary — get this right or the command warns on every invocation.** An index row is a
-line whose first non-whitespace character is `|`, excluding the column-header row and the `---`
-separator. The table's parse begins at the first such row and **terminates at the first line
+**Parse boundary — get this right or the command warns on every invocation.** In **both** tables,
+rows are identified positionally among the lines whose first non-whitespace character is `|`: the
+first is the column-header row, the second is the `---` separator, and **every `|`-line after those
+two is a data row**. Both tables carry their own header and separator and both pairs are skipped —
+the declined table's `| path | kind | declined | fingerprint |` and its `|---|---|---|---|` are
+themselves well-formed 4-column rows, so without this they parse as declines for the paths `path`
+and `---`, and the malformed-declined-row rule never catches them because they are not malformed.
+
+The index table's parse runs from its separator and **terminates at the first line
 beginning `##`, outside any fenced block**. `## Declined` is the only heading the schema defines;
 any other `##` heading also terminates the index table, and rows between it and `## Declined` are
 ignored with one warning. Rows below `## Declined` are parsed under the declined schema
@@ -381,17 +387,24 @@ bare view's document section, so it is pinned exactly, in four parts:
 Per indexed path:
 
 ```bash
-cd "$(git rev-parse --show-toplevel)" || exit
-grep -rl --include='*.md' -F -- "<path>" docs/ \
-  | sed 's#^\./##' \
-  | grep -vxF -- "<path>" \
-  | grep -vxF -- docs/superpowers/doc-index.md \
-  | wc -l
+R="$(git rev-parse --show-toplevel)" && [ -n "$R" ] || exit
+( cd "$R" && grep -rl --include='*.md' -F -- "<path>" docs/ \
+    | sed 's#^\./##' \
+    | grep -vxF -- "<path>" \
+    | grep -vxF -- docs/superpowers/doc-index.md \
+    | wc -l )
 ```
 
 **Run from the repo root against the literal relative root `docs/`. Both exclusion filters match
 whole lines against repo-relative paths and silently no-op against absolute or `./`-prefixed
 output — an every-document count of ≥1 with an empty orphan block means the filters did not fire.**
+
+Two details of that first line are load-bearing. **The `[ -n "$R" ]` is the actual guard:**
+command-substitution failure does not propagate, so outside a git repository `cd "$(git rev-parse
+--show-toplevel)" || exit` runs `cd ""`, which returns 0 and leaves the working directory
+untouched — the one invocation the pin exists to prevent is exactly where it would silently no-op.
+**The subshell keeps the `cd` local:** this runs once per indexed path on a command meant to be
+cheap enough to be a habit, and a bare `cd` would move the caller's own shell every time.
 
 `-l` gives distinct files; `-F` on the first grep keeps the path's dots literal; the two `grep -vxF`
 filters drop the self-match and the registry and are themselves `-F` (fixed-string) and `-x`
@@ -1070,8 +1083,10 @@ one of those greps ran *before* this step, so a reworded clause would sail throu
   summary of the four modes, that is the exact trap `writing-skills` itself documents — keep the
   triggers.
 - `grep -vxF -- docs/superpowers/doc-index.md` — the registry exclusion in the inbound pipeline.
-- `show-toplevel` and ``sed 's#^\./##'`` — the two pins that make the inbound count independent of
-  where the command was invoked from. Without both, the exclusion filters silently no-op.
+- `show-toplevel`, ``[ -n "$R" ]`` and ``sed 's#^\./##'`` — the pins that make the inbound count
+  independent of where the command was invoked from. Without all three, the exclusion filters
+  silently no-op. The `[ -n "$R" ]` in particular looks like belt-and-braces and is not: without
+  it the `|| exit` never fires, because `cd ""` returns 0.
 - `terminates at the first` — the `## Declined` parse boundary.
 - ``| `direct` |`` and ``| `related` |`` — the two band table rows.
 - `so the order is **total**` and `items print before documents` — the ordering rules.
@@ -1091,6 +1106,7 @@ command from Tasks 2–7 unchanged:
 ```bash
 grep -n 'grep -vxF -- docs/superpowers/doc-index.md' skills/backlog/SKILL.md
 grep -n 'show-toplevel' skills/backlog/SKILL.md
+grep -nF -- '[ -n "$R" ]' skills/backlog/SKILL.md
 grep -nF "sed 's#^\./##'" skills/backlog/SKILL.md
 grep -n 'terminates at the first' skills/backlog/SKILL.md
 grep -n '^| `direct` |'  skills/backlog/SKILL.md
@@ -1623,6 +1639,13 @@ fail=0
 assert_eq() { # description, expected, actual
   if [ "$2" = "$3" ]; then echo "  ok: $1"; else echo "  FAIL: $1 — expected '$2', got '$3'"; fail=1; fi
 }
+# For properties whose real requirement is "at least one". Six later tasks append
+# to SKILL.md; a second legitimate mention of a pinned string must not fail as
+# loudly as zero. Non-numeric or empty input (a missing file) counts as 0.
+assert_ge1() { # description, actual count
+  case "${2:-}" in ''|*[!0-9]*) n=0 ;; *) n="$2" ;; esac
+  if [ "$n" -ge 1 ]; then echo "  ok: $1"; else echo "  FAIL: $1 — expected at least 1, got '${2:-}'"; fail=1; fi
+}
 
 # The exclusion chain from skills/backlog/SKILL.md § "Inbound reference count",
 # reading `grep -rl` output on stdin. Split out so the regression check below can
@@ -1695,7 +1718,9 @@ assert_eq "exclusion filters survive ./-prefixed grep output (pre-fix: 4)" 2 \
 # search root, i.e. it is the invocation the pre-fix text permitted, and it
 # demonstrates the cost: 4 where the pinned `inbound` gives 2. It is a
 # characterisation of why the pin exists, which is why the pin itself is what
-# gets asserted, next.
+# gets asserted, next. The expected 4 is the corrected chain's answer for an
+# absolute root, deliberately pinned: if the absolute case is ever normalised
+# rather than prevented, change this expectation to 2.
 probe_unpinned() { # path, fixture root, caller-supplied search root
   ( cd "$2" || exit
     grep -rl --include='*.md' -F -- "$1" "$3" | exclude_and_count "$1" )
@@ -1706,10 +1731,12 @@ assert_eq "an absolute search root defeats the filters — hence the pin" \
 # two lines out of the skill, the absolute form becomes reachable again and
 # this is the only thing that fails.
 SKILL="$HERE/../../skills/backlog/SKILL.md"
-assert_eq "SKILL.md pins cwd to the repo root before counting" \
-  1 "$(grep -c 'show-toplevel' "$SKILL")"
-assert_eq "SKILL.md normalises a ./ prefix before the exclusion filters" \
-  1 "$(grep -cF -- "sed 's#^\./##'" "$SKILL")"
+assert_ge1 "SKILL.md pins cwd to the repo root before counting" \
+  "$(grep -c 'show-toplevel' "$SKILL")"
+assert_ge1 "SKILL.md guards the pin with a non-empty check (cd \"\" returns 0)" \
+  "$(grep -cF -- '[ -n "$R" ]' "$SKILL")"
+assert_ge1 "SKILL.md normalises a ./ prefix before the exclusion filters" \
+  "$(grep -cF -- "sed 's#^\./##'" "$SKILL")"
 
 echo "reconcile set difference:"
 R2="$HERE/fixtures/reconcile"
@@ -1775,8 +1802,8 @@ Run: `./tests/backlog/run-fixture-tests.sh`
 Expected, precisely — the fixture directory does not exist yet, so:
 
 - both inbound assertions `ok:`;
-- all five invocation-invariance checks `ok:` — the cwd line, the `./`-prefix line, the
-  absolute-root characterisation, and the two `SKILL.md` pin assertions. These depend only on the inbound fixture (built in Step 1) and on
+- all six invocation-invariance checks `ok:` — the cwd line, the `./`-prefix line, the
+  absolute-root characterisation, and the three `SKILL.md` pin assertions. These depend only on the inbound fixture (built in Step 1) and on
   `skills/backlog/SKILL.md` (shipped in Task 2), so they pass from the first run; they are a
   regression guard, not part of this step's red state;
 - **four** reconcile `FAIL:` lines — "one indexed path no longer on disk" (expected 1, got 0), "one

@@ -115,9 +115,15 @@ A path may appear in the index **or** in `## Declined` under kind `unindexed`, n
 a declined path removes its `unindexed` row. The other two kinds are declines about rows already in
 the index and coexist with them.
 
-**Parse boundary — get this right or the command warns on every invocation.** An index row is a
-line whose first non-whitespace character is `|`, excluding the column-header row and the `---`
-separator. The table's parse begins at the first such row and **terminates at the first line
+**Parse boundary — get this right or the command warns on every invocation.** In **both** tables,
+rows are identified positionally among the lines whose first non-whitespace character is `|`: the
+first is the column-header row, the second is the `---` separator, and **every `|`-line after those
+two is a data row**. Both tables carry their own header and separator and both pairs are skipped —
+the declined table's `| path | kind | declined | fingerprint |` and its `|---|---|---|---|` are
+themselves well-formed 4-column rows, so without this they parse as declines for the paths `path`
+and `---`, and the malformed-declined-row rule never catches them because they are not malformed.
+
+The index table's parse runs from its separator and **terminates at the first line
 beginning `##`, outside any fenced block**. `## Declined` is the only heading the schema defines;
 any other `##` heading also terminates the index table, and rows between it and `## Declined` are
 ignored with one warning. Rows below `## Declined` are parsed under the declined schema
@@ -157,17 +163,24 @@ bare view's document section, so it is pinned exactly, in four parts:
 Per indexed path:
 
 ```bash
-cd "$(git rev-parse --show-toplevel)" || exit
-grep -rl --include='*.md' -F -- "<path>" docs/ \
-  | sed 's#^\./##' \
-  | grep -vxF -- "<path>" \
-  | grep -vxF -- docs/superpowers/doc-index.md \
-  | wc -l
+R="$(git rev-parse --show-toplevel)" && [ -n "$R" ] || exit
+( cd "$R" && grep -rl --include='*.md' -F -- "<path>" docs/ \
+    | sed 's#^\./##' \
+    | grep -vxF -- "<path>" \
+    | grep -vxF -- docs/superpowers/doc-index.md \
+    | wc -l )
 ```
 
 **Run from the repo root against the literal relative root `docs/`. Both exclusion filters match
 whole lines against repo-relative paths and silently no-op against absolute or `./`-prefixed
 output — an every-document count of ≥1 with an empty orphan block means the filters did not fire.**
+
+Two details of that first line are load-bearing. **The `[ -n "$R" ]` is the actual guard:**
+command-substitution failure does not propagate, so outside a git repository `cd "$(git rev-parse
+--show-toplevel)" || exit` runs `cd ""`, which returns 0 and leaves the working directory
+untouched — the one invocation the pin exists to prevent is exactly where it would silently no-op.
+**The subshell keeps the `cd` local:** this runs once per indexed path on a command meant to be
+cheap enough to be a habit, and a bare `cd` would move the caller's own shell every time.
 
 `-l` gives distinct files; `-F` on the first grep keeps the path's dots literal; the two `grep -vxF`
 filters drop the self-match and the registry and are themselves `-F` (fixed-string) and `-x`
