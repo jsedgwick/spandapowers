@@ -1058,8 +1058,14 @@ picks up `config/` and `commands/spandapowers-config.md`.
   `<repo>/.spandapowers/config.md` row is honored — the case that carries the non-Claude-Code harnesses,
   where it is the top layer.
 - **`/spandapowers-config` costs nothing and matches a real run.** Invoking it dispatches **no** subagent,
-  and the values and provenance it prints match what the next run in the same repo actually resolves —
-  verified by comparing its output against one real run's resolved values under a non-default user file.
+  and the values it prints match what the next run in the same repo actually resolves. **Verified against
+  observable proxies, not against a printed resolved-config line** — no run emits its resolved config, and
+  this design deliberately does not add one (a per-run config line is output every user pays for forever,
+  to serve a test). Under a non-default user file, compare the command's output against three things runs
+  already emit: rounds actually run (trajectory report) against the printed `burndown.rounds`; roles
+  appearing in the spend report against the printed model table; and passes reported config-skipped against
+  the printed `*.stages`. These test the values that actually drove dispatch, which is the property that
+  matters.
   Its warnings fire for a collapsed `reviewer-a`/`reviewer-b` pair, an unparseable row (named with its
   file), and an empty `*.stages` cell. Its scaffold action refuses to overwrite an existing file without
   confirmation.
