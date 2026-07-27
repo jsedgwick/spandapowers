@@ -41,12 +41,16 @@ HEAD_SHA=$(git rev-parse HEAD)
 
 Use Task tool with spandapowers:code-reviewer type, fill template at `code-reviewer.md`
 
+Fill `{REVIEWER_A_MODEL}` and `{REVIEWER_B_MODEL}` from the `reviewer-a` and `reviewer-b` values in the `resolved_config` you resolved at run start. A prompt template cannot own config, so the dispatching orchestrator resolves and substitutes. Substitute them on **every** dispatch, not only escalated ones — the reviewer never reads them on a single-reviewer run, but a template dispatched with an unsubstituted placeholder is one escalation away from failing.
+
 **Placeholders:**
 - `{WHAT_WAS_IMPLEMENTED}` - What you just built
 - `{PLAN_OR_REQUIREMENTS}` - What it should do
 - `{BASE_SHA}` - Starting commit
 - `{HEAD_SHA}` - Ending commit
 - `{DESCRIPTION}` - Brief summary
+- `{REVIEWER_A_MODEL}` - Model resolved from the `reviewer-a` config role; used only by the escalated multi-model panel
+- `{REVIEWER_B_MODEL}` - Model resolved from the `reviewer-b` config role; used only by the escalated multi-model panel
 
 **Complex diffs:** this single-reviewer dispatch is a Family II leaf. For a high-blast-radius / large diff, or when a single reviewer returns low confidence, escalate it to a multi-model review Workflow instead — see spandapowers:escalating-to-workflows and the "Escalating a Complex Review" section of `code-reviewer.md`. Single-reviewer is the default.
 
