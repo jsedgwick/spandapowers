@@ -199,7 +199,7 @@ is ever shown it must be **visibly labelled an estimate**. If a build stops retu
 block, say token figures are unavailable rather than silently omitting them.
 
 **No cross-run persistence.** Each run reports its own spend and nothing more; a feature cycle is
-three separate runs. The cycle-level figure is available from `/spandapowers-config`, which
+three separate runs. The cycle-level figure is available from `/spandapowers:config`, which
 predicts it before the cycle starts.
 
 ### Nested spend

@@ -145,7 +145,7 @@ Each layer is **partial and per-row** — a user file that changes one model inh
 
 See `config/spandapowers.md` for the full key list, recognized values, and defaults.
 
-**`/spandapowers-config`** prints your merged configuration with a per-row provenance column, replays any warnings, and shows how many subagent dispatches your current settings imply per feature cycle. It costs nothing to run, and `/spandapowers-config scaffold` writes a starter file with every key commented out at its default. On harnesses without slash commands, ask in plain language for the same thing.
+**`/spandapowers:config`** prints your merged configuration with a per-row provenance column, replays any warnings, and shows how many subagent dispatches your current settings imply per feature cycle. It costs nothing to run, and `/spandapowers:config scaffold` writes a starter file with every key commented out at its default. On harnesses without slash commands, ask in plain language for the same thing.
 
 Every run closes with a **spend report** attributing dispatch count, wall-clock and tokens by role and by pass — **no dollar estimate is computed** — so you can see which knob is actually worth turning.
 

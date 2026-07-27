@@ -92,7 +92,7 @@ task count and are not knowable before a plan exists.)
 
 ## `scaffold` argument
 
-`/spandapowers-config scaffold` — and the plain request "set up my config file" — writes a
+`/spandapowers:config scaffold` — and the plain request "set up my config file" — writes a
 starter config file containing **every recognized key, commented out, at its shipped value**, so
 the user edits a correct file rather than authoring one from memory. This removes most of the
 typo class the warn-on-fallback rules exist to catch.
@@ -103,6 +103,13 @@ Default target is the user layer, `~/.claude/spandapowers.md`. Write the project
 **Never overwrite an existing file without explicit confirmation.** The user file holds their
 spend ceiling; silently replacing it with defaults would raise their volume without their
 knowing.
+
+## Name
+
+Invoke this as **`/spandapowers:config`** — the namespaced form. The bare `/config` collides with
+Claude Code's own built-in `/config`, so always write and say the namespaced name. (The file is
+`commands/config.md` rather than `commands/spandapowers-config.md` to avoid the
+`/spandapowers:spandapowers-config` stutter.)
 
 ## Availability
 

@@ -20,7 +20,7 @@ thresholds, retry counts and merge rules stay deliberately non-configurable.
 - **Defaults no longer use Fable.** The shipped tiering is `opus` for judgment roles and `sonnet`
   as the review-diversity second. Fable remains fully supported as a configured value (requires
   Claude Code >= 2.1.170).
-- **New `/spandapowers-config`.** Prints the merged configuration with per-row provenance,
+- **New `/spandapowers:config`.** Prints the merged configuration with per-row provenance,
   replays resolution warnings, and derives how many dispatches your settings imply per feature
   cycle. Costs zero subagent dispatches; `scaffold` writes a starter file.
 - **Run spend reports.** Every run now closes with an attribution of dispatch count, wall-clock

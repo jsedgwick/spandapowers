@@ -105,7 +105,7 @@ The project file lives in a disposable scratch repo, so it needs **no teardown**
 
 1. In a scratch repo, create `.spandapowers/config.md` setting `burndown.rounds` to `5` — deliberately **not** the shipped `7`.
 2. Add a user file setting it to `2`. Run a burndown. **Expected: 2** — the user file wins over both layers beneath it.
-3. Confirm per-row partiality *while the project file still exists*: the user file sets only `burndown.rounds`, so its model rows must come from the project file (or shipped, if the project file sets none). Check `/spandapowers-config`'s provenance column shows `user` for `burndown.rounds` and `project`/`shipped` for the model rows.
+3. Confirm per-row partiality *while the project file still exists*: the user file sets only `burndown.rounds`, so its model rows must come from the project file (or shipped, if the project file sets none). Check `/spandapowers:config`'s provenance column shows `user` for `burndown.rounds` and `project`/`shipped` for the model rows.
 4. Remove the `burndown.rounds` row from the user file. Run again. **Expected: 5** — the project file is honored. (This is the step that would fail if the project layer were ignored; it cannot be confused with the shipped default.)
 5. Remove the project file. Run again. **Expected: 7**, the shipped default.
 6. **Cleanup:** `rm -f ~/.claude/spandapowers.md` and discard the scratch repo. The bracket stays open for the cases below.
@@ -131,11 +131,11 @@ This is the only case that proves the fail-loudly rule is real rather than aspir
 7. **Expected:** the same loud failure. **A bad value in the shipped file is fatal, not a fallback** — there is no layer beneath it, so a fallback would have nothing to fall back to. Contrast this deliberately with the three-layer case above, where the *same* malformed row in a *user* file warns once and falls through.
 8. **Teardown (required):** restore the `burndown.rounds` row to `7`, then confirm `ls "$SHIPPED"` succeeds and `ls "$SHIPPED.bak"` does not.
 
-## Case: `/spandapowers-config` costs nothing and matches a real run
+## Case: `/spandapowers:config` costs nothing and matches a real run
 
 The command is only worth having if its output is the same resolution a run performs; a second, drifting resolver would be worse than no command at all. Each check below is an **observable proxy** — compare printed output against what a real run actually did.
 
-1. Run `/spandapowers-config`. **Expected: zero subagent dispatches.** No Task tool call appears in the transcript. A dispatch here is an outright failure — the command's whole value is being cheap enough to run as a habit.
+1. Run `/spandapowers:config`. **Expected: zero subagent dispatches.** No Task tool call appears in the transcript. A dispatch here is an outright failure — the command's whole value is being cheap enough to run as a habit.
 2. Note the printed `models` table, the printed `limits` table, and the printed dispatches-per-cycle figure with its required "Excludes SDD's per-task…" exclusion line.
 3. Now run a real burndown to termination in the same repo, on the same config, and compare three pairs:
    - **rounds actually run** (from the trajectory report) **versus the printed `burndown.rounds`** — the run must never exceed the printed cap.
@@ -147,7 +147,7 @@ The command is only worth having if its output is the same resolution a run perf
    - an **unparseable row** — set `burndown.stages` to `spec,pln` in the user file. Expected: `~/.claude/spandapowers.md: burndown.stages = "spec,pln" is unparseable, falling back`.
    - a **collapsed reviewer pair** — set `reviewer-a` and `reviewer-b` to the same model. Expected, character-for-character as a run emits it: `reviewer-a and reviewer-b both resolve to <model> — cross-model review diversity is disabled. Proceeding as configured.`
    - an **empty `*.stages` cell** — leave `advisor.stages` blank. Expected: the ordinary unparseable-row warning with an empty value, `~/.claude/spandapowers.md: advisor.stages = "" is unparseable, falling back` (an empty cell is a sub-case of that class, not a warning of its own). Confirm the command does not report the pass as disabled, and that it says the cell **falls back rather than disables**.
-5. Test the scaffold overwrite guard: with `~/.claude/spandapowers.md` present and containing a value you can recognize, copy it aside (`cp ~/.claude/spandapowers.md /tmp/scaffold-guard-before.md`) and run `/spandapowers-config scaffold`. **Expected: it refuses to overwrite without explicit confirmation, and the existing file is byte-identical afterwards** — confirm with `diff /tmp/scaffold-guard-before.md ~/.claude/spandapowers.md`. Then decline the confirmation and diff again.
+5. Test the scaffold overwrite guard: with `~/.claude/spandapowers.md` present and containing a value you can recognize, copy it aside (`cp ~/.claude/spandapowers.md /tmp/scaffold-guard-before.md`) and run `/spandapowers:config scaffold`. **Expected: it refuses to overwrite without explicit confirmation, and the existing file is byte-identical afterwards** — confirm with `diff /tmp/scaffold-guard-before.md ~/.claude/spandapowers.md`. Then decline the confirmation and diff again.
 6. **Teardown (required):** `rm -f ~/.claude/spandapowers.md /tmp/scaffold-guard-before.md`, then close the bracket as below.
 
 ## Required: close the home-directory safety bracket

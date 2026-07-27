@@ -3,7 +3,7 @@
 Operational policy for the spandapowers plugin: which model each dispatch role uses, and how
 much review work runs. You can edit this file to change the shipped defaults — but an edit here
 takes effect **only after a version bump refreshes the installed plugin snapshot**, so until then
-`/spandapowers-config` and every run keep reporting the old value. Prefer overriding from one of
+`/spandapowers:config` and every run keep reporting the old value. Prefer overriding from one of
 the two optional layers below: they are read live, take effect on the next run, and survive plugin
 upgrades.
 
@@ -111,11 +111,11 @@ fallback**, since there is no layer beneath it.
 
 ## Seeing what you actually have
 
-Run **`/spandapowers-config`** to print the merged table with a provenance column showing which
+Run **`/spandapowers:config`** to print the merged table with a provenance column showing which
 layer each value came from, replay any warnings, and see how many subagent dispatches your
 current settings imply per feature cycle. It costs no subagent dispatches.
 
-`/spandapowers-config scaffold` writes a starter file with every recognized key commented out
+`/spandapowers:config scaffold` writes a starter file with every recognized key commented out
 at its shipped value, so you edit a correct file rather than authoring one from memory.
 
 On harnesses without slash commands, ask in plain language — "show me my config", "what
