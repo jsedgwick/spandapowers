@@ -56,11 +56,6 @@ likely to mislead: it rejects "configuration files, env vars, or `settings.json`
 declaring tuning to be by user voice only. It is superseded. Configuration is now the mechanism;
 user voice still overrides it per run, in both directions.
 
-(Historical note, temporary: the 2026-05-04 pseudocode's `final_opus` denotes the **first**
-reviewer, while this file's `final_opus` at the round-8 merge is the **second** — a same-name
-collision documented in `docs/superpowers/specs/2026-06-10-fable-model-swap-design.md`. Delete
-this note when the merge variables are renamed to `final_reviewer_a` / `final_reviewer_b`.)
-
 ## Loop execution
 
 Initialize once before the loop:
@@ -70,16 +65,14 @@ deferred_findings = []
 prev_deferred_id_set = None
 prev_artifact_hash = None
 abort_error = None
-fixer_model_for_stage = fable   # fixed for all stages; not tunable
+fixer_model_resolved = resolved_config.models.fixer   # from config; see § Configuration
 ```
 
 For each round 1 through `burndown.rounds`:
 
 The loop steps below are labeled to match the spec pseudocode's letters (A through F-bis), with the same operations and ordering.
 
-1. **(A) Dispatch reviewers concurrently** — issue both Task calls in a single message with the `burndown-reviewer` agent, one with `model="fable"`, one with `model="opus"` (these exact strings — the Task tool's `model` parameter overrides the agent's `model: inherit` frontmatter). Pass `stage`, `artifact_path`, and the predecessor context. Both run in parallel. The orchestrator stamps the returned findings post-hoc as `fable-r{round}-{n}` / `opus-r{round}-{n}` and concatenates them with the prior round's `deferred_findings` (which retain their older IDs) into `all_findings`. (**Deliberate carve-out — do not "consistency-fix":** the `fable`+`opus` pairing is intentional cross-*model* review diversity, the entire reason the pair exists. This is the only *always-on* reviewer-pair Opus usage and it stays (the #2/#3 escalated review panels are a separate, gated carve-out).)
-
-   The `fable` model slug requires Claude Code ≥ 2.1.170 (verified floor); builds without `fable` support fail loudly at dispatch validation.
+1. **(A) Dispatch reviewers concurrently** — issue both Task calls in a single message with the `burndown-reviewer` agent, one with the resolved `reviewer-a` model, one with the resolved `reviewer-b` model (both taken from `resolved_config`; the Task tool's `model` parameter overrides the agent's `model: inherit` frontmatter). Pass `stage`, `artifact_path`, and the predecessor context. Both run in parallel. The orchestrator stamps the returned findings post-hoc as `a-r{round}-{n}` / `b-r{round}-{n}` and concatenates them with the prior round's `deferred_findings` (which retain their older IDs) into `all_findings`. (**Deliberate carve-out — do not "consistency-fix":** the `reviewer-a` + `reviewer-b` pairing is intentional cross-*model* review diversity between two distinct roles, the entire reason the pair exists; do not collapse it to one role. The two roles **should** resolve to different models — a collapsed pair is a supported-but-warned configuration, warned once at the run's config-resolution point, never enforced or silently substituted here. The escalated review panels are a separate, gated carve-out.)
 
 2. **(B) Judge each finding** — for each entry in `all_findings`, choose one of three verdicts:
    - **Accept** — finding is real and the suggested fix is sound. Add to `fix_list`.
@@ -95,7 +88,7 @@ The loop steps below are labeled to match the spec pseudocode's letters (A throu
    - **Conflicting fixes at same location in fix_list:** the orchestrator must NEVER pass two contradictory `suggested_fix` strings to the fixer. Pick one and override or escalate the other; or, if the fixes are genuinely complementary, author a synthesized fix instruction in your own words and **log it in the round summary** so the rewrite is auditable. Prefer pick-one over rewriting.
 4. **(D) Pause if any escalated disagreements remain** — surface disagreements to the user in plain language, batched per round. Use the Disagreement UX from the spec (state finding, explain disagreement, offer recommendation, listen, restate). Block until the user finishes resolving every escalated item. Add user-resolved "keep" findings to `fix_list` (with the user's text replacing the reviewer's `suggested_fix` if they wrote one).
 5. **(E) Early-clean check** — if `fix_list` is empty, return "clean" and emit the trajectory report. (User-skipped escalations and orchestrator overrides both count as cleared.)
-6. **(F) Dispatch the fixer subagent** — single Task call with the `burndown-fixer` agent and `model=fixer_model_for_stage` (always `fable`). Pass `artifact_path`, the reconciled `fix_list`, and `stage` (plus `diff_paths` and `diff_base` for impl). Verify content changed via sha256 hash before/after, with these legitimacy rules:
+6. **(F) Dispatch the fixer subagent** — single Task call with the `burndown-fixer` agent and `model=fixer_model_resolved` (from config). Pass `artifact_path`, the reconciled `fix_list`, and `stage` (plus `diff_paths` and `diff_base` for impl). Verify content changed via sha256 hash before/after, with these legitimacy rules:
    - **Hash domain:** for prose artifacts (spec, plan), hash the artifact file's full bytes. For impl stage, hash the concatenated full contents of files in `diff_paths` (sorted by path), treating any deleted file's contents as empty bytes — so deletions register as a real content change rather than a hash collision.
    - **Unchanged content + non-empty deferred list = legitimate.** The fixer determined it could apply none of the findings cleanly. Do NOT retry; advance to round N+1 with the deferred list carried forward.
    - **Unchanged content + empty deferred list + non-empty fix_list = failure.** Retry once. If still unchanged, set `abort_error` and break (fatal abort).
@@ -110,8 +103,8 @@ The loop steps below are labeled to match the spec pseudocode's letters (A throu
 
 After the loop (round `burndown.rounds + 1` — inventory pass):
 
-- Dispatch both reviewers concurrently with the same inputs as in step A. Stamp findings with the **actual round number** the loop terminated at: typically `fable-r{rounds+1}-{n}` / `opus-r{rounds+1}-{n}` for the initial inventory; `fable-r{N}-{n}` / `opus-r{N}-{n}` for a post-extension inventory (e.g., at the default cap of 7: inventory is `r8`, and 10 extension rounds conclude at `r18` — that is `burndown.rounds + 1 + 10`, derived, not a fixed number). Do NOT hardcode `r8` for post-extension inventory passes — and do NOT hardcode it at all: the inventory round is `burndown.rounds + 1`, which is 8 only at the shipped default.
-- Merge `final_fable + final_opus + deferred_findings` using the in-loop merge rules. Carried-deferred entries keep older IDs. **The `[deferred since r{N}]` annotation is added at the residual-emission step (immediately before user surface), based on the merged entry's surviving ID** — if a deferred ID survived the merge, annotate; otherwise don't.
+- Dispatch both reviewers concurrently with the same inputs as in step A. Stamp findings with the **actual round number** the loop terminated at: typically `a-r{rounds+1}-{n}` / `b-r{rounds+1}-{n}` for the initial inventory; `a-r{N}-{n}` / `b-r{N}-{n}` for a post-extension inventory (e.g., at the default cap of 7: inventory is `r8`, and 10 extension rounds conclude at `r18` — that is `burndown.rounds + 1 + 10`, derived, not a fixed number). Do NOT hardcode `r8` for post-extension inventory passes — and do NOT hardcode it at all: the inventory round is `burndown.rounds + 1`, which is 8 only at the shipped default.
+- Merge `final_reviewer_a + final_reviewer_b + deferred_findings` using the in-loop merge rules. Carried-deferred entries keep older IDs. **The `[deferred since r{N}]` annotation is added at the residual-emission step (immediately before user surface), based on the merged entry's surviving ID** — if a deferred ID survived the merge, annotate; otherwise don't.
 - Termination logic — three cases:
   - `residual` empty AND `abort_error` is None → return "clean".
   - `abort_error` is not None (regardless of residual size) → surface the abort error AND the residual list together; mark as hard_escalate-with-abort.
