@@ -16,9 +16,16 @@ shipped**, exactly as a run start would and using the same rules:
 2. `<repo>/.spandapowers/config.md` — project, optional
 3. `<plugin-root>/config/spandapowers.md` — shipped defaults
 
-Locate the plugin root as the **grandparent of this plugin's skill base directory** — the
-harness states that directory at every skill invocation. Do **not** read `$CLAUDE_PLUGIN_ROOT`:
-it is set for hook execution only and is empty here.
+Locate the plugin root as the **grandparent of a spandapowers skill's base directory** — the
+harness states that directory whenever a skill is invoked, and the `using-superpowers` bootstrap
+normally puts one in context at session start. **If none is in context, invoke any spandapowers
+skill to obtain one** rather than guessing a path.
+
+Do **not** rely on `$CLAUDE_PLUGIN_ROOT`. It is set for hook execution; it was measured **unset**
+in a skill's tool environment and in a dispatched subagent (Claude Code 2.1.220 — see
+`docs/superpowers/plans/2026-07-27-environment-findings.md`). A slash-command body is a third
+context, not separately probed, so treat the variable as unavailable rather than assuming it
+differs here.
 
 Fallback is per row. If the shipped file is missing or unreadable, fail loudly naming the
 expected path.
@@ -47,8 +54,10 @@ limits
 
 - an unparseable row, in the form
   `~/.claude/spandapowers.md: burndown.stages = "spec,pln" is unparseable, falling back`;
-- a collapsed `reviewer-a` / `reviewer-b` pair, in exactly the form a run emits:
+- a collapsed `reviewer-a` / `reviewer-b` pair, in the run's exact words:
   `reviewer-a and reviewer-b both resolve to <model> — cross-model review diversity is disabled. Proceeding as configured.`
+  This string is **character-for-character the one the run-start resolution blocks emit**; a
+  paraphrase here defeats the point of replaying it;
 - a `*.stages` cell that is empty and will therefore **fall back rather than disable**, which is
   the single most costly misconfiguration available.
 
