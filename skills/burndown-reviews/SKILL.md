@@ -1,6 +1,6 @@
 ---
 name: burndown-reviews
-description: "Multi-model subagent review loop run at superpowers checkpoints. Dispatched by brainstorming, writing-plans, and subagent-driven-development BEFORE their user-review gate. Drives Fable + Opus reviewers concurrently, applies findings round-by-round via a fixer subagent, escalates only when the orchestrator disagrees with a reviewer."
+description: "Multi-model subagent review loop run at superpowers checkpoints. Dispatched by brainstorming, writing-plans, and subagent-driven-development BEFORE their user-review gate. Drives two reviewer roles concurrently, applies findings round-by-round via a fixer subagent, escalates only when the orchestrator disagrees with a reviewer."
 ---
 
 # Burndown Reviews
@@ -18,14 +18,33 @@ Run a bounded multi-model subagent review loop on an artifact (spec, plan, or wo
   - `spec` stage: path to `<artifact_basename>.context.md`
   - `plan` stage: path to the spec
   - `impl` stage: object `{ plan_path, diff_base, diff_paths }` populated by SDD
-- `fixer_model` — always `fable` for all stages. Retained as a fixed symbolic constant for call-site traceability and minimal diff; **not** a tunable parameter — no code path may set it to anything other than `fable`.
+- `burndown_intent` — `skip` | `force` | `unset`, supplied by the invoking parent. `unset` is the
+  conservative default for ambiguous user intent; it is **not** a skip.
+- `resolved_config` — the run-level configuration value resolved once by the top-level skill and
+  passed in. This skill **never resolves for itself**: if `resolved_config` is absent, fail loudly
+  naming the parent that should have passed it, and dispatch nothing. A local re-resolution would
+  reintroduce the second resolution point this rule exists to remove.
 - `stage` — `spec` | `plan` | `impl`
+
+## Configuration
+
+This skill owns five config keys, all read from `resolved_config` at loop start:
+`reviewer-a`, `reviewer-b`, `fixer`, `burndown.rounds`, and `burndown.stages`.
+
+They are never read from a file here and never defaulted inline. See
+`config/spandapowers.md` for the layers and precedence.
 
 ## Spec
 
 Authoritative behavior is defined in `docs/superpowers/specs/2026-05-04-burndown-reviews-design.md`. This skill file is the operational checklist; consult the spec for the why and the edge cases.
 
-Model names in the 2026-05-04 spec predate the 2026-06-10 Fable swap (see `docs/superpowers/specs/2026-06-10-fable-model-swap-design.md`); this skill file is authoritative for model selection (reviewer pair, fixer model, and any model-override behavior), including where the spec's pseudocode and dispatch table say otherwise.
+Model names, the round cap, and stage gating in the 2026-05-04 spec predate the 2026-07-26
+configuration surface (see `docs/superpowers/specs/2026-07-26-configurable-models-and-limits-design.md`);
+this skill file is authoritative over that spec for **all three** — model selection (reviewer
+roles, fixer role, any model-override behavior), **round count** (`burndown.rounds` replaces its
+7-round pseudocode), and **stage gating** (which that spec does not contemplate) — including
+where its pseudocode, its dispatch table, and its user-voice fixer-override feature say
+otherwise.
 
 ## Loop execution
 
