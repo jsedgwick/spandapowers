@@ -300,8 +300,8 @@ new pass, no new dispatch.
 
 Two modes over **one shared set of ordering keys**. This is the single statement of D9's
 "one function", and both modes are read against it: **the importance keys below are identical in
-both modes; the layout is not.** Query mode interleaves the two nouns under relevance bands; bare
-mode has no relevance signal to interleave by, so it segments them into blocks ordered by those
+both modes; the layout is not.** Query mode segments the two nouns under relevance bands; bare
+mode has no relevance signal to band by, so it segments them into blocks ordered by those
 same keys (§ "Bare mode").
 
 ### Relevance bands
@@ -314,6 +314,12 @@ bands**, and the bands — not a number — are the primary order:
 |---|---|---|
 | `direct` | The row **is about** the query. | An item titled "Report what a run actually spent" — or the config spec, whose subject *is* the model and limit knobs that set what a run spends. |
 | `related` | The row **bears on** the query without being about it. | PB-0015, "Tell upgrading users their defaults changed": its subject is the upgrade notice, and spend is one of the things the notice mentions. |
+
+**The band test reads an item's title, `summary:`, `value:` and `suggestion:`, and a document's
+`path`, `keywords` and `hook` — it never opens the document.** Those fields are the entire input.
+The index row is the document's stand-in, which is what keeps banding cheap and keeps the command
+at zero dispatch; opening documents to band them would quietly turn a browse into a scan.
+**A row about only one term of a multi-term query is `related`, not `direct`.**
 
 All `direct` rows print above all `related` rows. **Within a band**, the importance ordering below
 applies strictly. Anything the host would not put in either band is below the relevance floor and
@@ -334,7 +340,22 @@ ascending.
 | 3 | `undecided` | Never ruled on. |
 | 4 | `kept-open` | Explicitly muted; collapses to a count. |
 
-`done` and `wontfix` are hidden unless `--all`.
+**The bucket is the `decision:` field; a missing `decision:` reads as `undecided`.** That is the
+common case, not an edge case — PB-0002, PB-0003 and PB-0005 are `open` today with no `decision:`
+line at all. **Hiding is governed by `status:`, a separate field — `done` and `wontfix` are
+statuses, not buckets.** `done` and `wontfix` are hidden unless `--all`.
+
+**`observed` is the re-observation count, written `N · last <date>`. The sort uses `N` only** — the
+trailing date is provenance, not an ordering key, which is what makes "descending" well defined on
+a two-part value. **A missing `observed:` reads as `1 · last <the entry's origin date>`**, never as
+zero: the field ships in a later task than this section, and no live entry carries one yet, so
+absent is the normal reading rather than the exception. Both examples below print `obs 1` for
+exactly that reason.
+
+**An item's date is its `origin:` date** — not its `decision:` date and not its `resolution:` date,
+both of which record when someone *acted* on the entry rather than when it arrived. They diverge in
+practice: PB-0007 carries `origin: … 2026-07-24` and `decision: kept-open · 2026-07-27`. An entry
+with no parseable `origin:` date sorts last within its bucket, above only the `PB-NNNN` tiebreak.
 
 **Documents** — inbound reference count ascending (zero first), then age descending, then path
 ascending. Non-`live` documents are excluded from the bare view.
@@ -342,25 +363,50 @@ ascending. Non-`live` documents are excluded from the bare view.
 **`checked` is not an ordering key in the bare view** — it *partitions*: checked orphans collapse
 into a count line rather than sorting lower (§ "Bare mode"). It becomes an ordering key only under
 `--all`, where those rows are expanded back inline: there, at equal inbound count, `checked` empty
-prints before `checked` set.
+prints before `checked` set. **`--all` does include non-`live` documents** — they are most of what
+it adds. But **`checked` orders only `live` rows; non-`live` rows sort after all `live` rows at
+equal inbound count.** `checked` is meaningless on a `done` or `superseded-by` row and is empty
+there by construction, so without this every superseded document would float above the orphans a
+user has confirmed are still live — the exact rows `--all` was opened to inspect.
 
 **Age** — for both nouns, days since the document's or entry's date. A document's date is the
-`YYYY-MM-DD` **filename prefix** where the filename has one; where it does not
+`YYYY-MM-DD` **filename prefix** where the filename has one; **a prefix that is not a real calendar
+date is treated as no prefix, and the git fallback runs** — `2026-13-45-foo.md` has the shape
+without the meaning, and shape alone would resolve it to nonsense. Where no usable prefix exists
 (`README.codex.md`, `testing.md`, `polyglot-hooks.md`), it falls back to the
-file's first-commit date, `git log --diff-filter=A --format=%ad --date=short -1 -- <path>`.
+file's first-commit date:
+
+```bash
+R="$(git rev-parse --show-toplevel)" && [ -n "$R" ] || exit
+( cd "$R" && git log --diff-filter=A --format=%ad --date=short -1 -- "<path>" )
+```
+
+**Run it from the repo root, exactly as pinned — an empty result for a path you know is tracked
+means the pin did not fire.** git pathspecs are cwd-relative and every `<path>` here is
+repo-relative by definition, so from any subdirectory the unpinned command returns empty and exits
+0 — indistinguishable from untracked. The sorts-last fallback then fires for every prefix-less
+document and the whole document ordering is silently wrong. The guard and the subshell are the ones
+§ "Inbound reference count" already pins, for the same two reasons: `[ -n "$R" ]` is the real check
+because command-substitution failure does not propagate, and the subshell keeps the `cd` out of the
+caller's shell.
+
 **`--date=short` matters: it yields `YYYY-MM-DD`, the same shape as the filename prefix,
 so the two sources are directly comparable. Without it `%ad` emits a long RFC-style date
 and the two age sources are not interchangeable.** For a document deleted and later re-added,
 this reports the re-add date rather than the original one — `-1` takes the newest matching commit.
-That is the intended reading: the current document's age, not its ancestor's. If neither resolves —
+The same holds for a renamed document: it reports the rename date. That is the intended reading:
+the current document's age, not its ancestor's. If neither resolves —
 an untracked file with an undated name — the document **sorts last within its inbound-count group**,
 above only the path tiebreak. There is deliberately no date column in the index: a stored date
 would be a second thing to keep true, and both sources here are already authoritative.
 
-The trailing id/path key exists so the order is **total**: every key above it can tie, and two
-runs of the same query must print the same order or the output stops being trustworthy.
+The trailing id/path key exists so the order is **total** — but only *given a band assignment*.
+Every key above it can tie, and two runs of the same query must print the same order or the output
+stops being trustworthy. The bands are therefore the only place a rerun can diverge, which is
+exactly why the band test above is pinned to a fixed list of fields.
 
-**Across the two nouns, within one band:** items print before documents. Their importance keys
+**Across the two nouns: items print before documents in both modes** — within a band in query mode,
+and as the block order in bare mode. Their importance keys
 are different scales and are not comparable; the tie-break is that an item is an undischarged
 decision and a document is a reference. Interleaving therefore happens *between* bands — a
 `direct` document outranks a `related` item — not inside one.

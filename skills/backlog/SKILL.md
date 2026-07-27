@@ -199,8 +199,8 @@ whether a document is still live.
 ## Ranking
 
 Two modes over **one shared set of ordering keys**. The importance keys are identical in both
-modes; **the layout is not.** Query mode interleaves the two nouns under relevance bands. Bare mode
-has no relevance signal to interleave by, so it segments them into blocks ordered by those same keys.
+modes; **the layout is not.** Query mode segments the two nouns under relevance bands. Bare mode
+has no relevance signal to band by, so it segments them into blocks ordered by those same keys.
 
 ### Relevance bands
 
@@ -212,6 +212,12 @@ bands — not a number — are the primary order:
 |---|---|
 | `direct` | The row **is about** the query. |
 | `related` | The row **bears on** the query without being about it. |
+
+**The band test reads an item's title, `summary:`, `value:` and `suggestion:`, and a document's
+`path`, `keywords` and `hook` — it never opens the document.** Those fields are the entire input.
+The index row is the document's stand-in, which is what keeps banding cheap and keeps this command
+at zero dispatch; opening documents to band them would quietly turn a browse into a scan.
+**A row about only one term of a multi-term query is `related`, not `direct`.**
 
 All `direct` rows print above all `related` rows. **Within a band**, the importance ordering below
 applies strictly. Anything you would not put in either band is below the **relevance floor** and is
@@ -232,7 +238,21 @@ ascending.
 | 3 | `undecided` |
 | 4 | `kept-open` (collapses to a count) |
 
-`done` and `wontfix` are hidden unless `--all`.
+**The bucket is the `decision:` field; a missing `decision:` reads as `undecided`.** That is the
+common case, not an edge case — PB-0002, PB-0003 and PB-0005 are `open` today with no `decision:`
+line at all. **Hiding is governed by `status:`, a separate field — `done` and `wontfix` are
+statuses, not buckets.** `done` and `wontfix` are hidden unless `--all`.
+
+**`observed` is the re-observation count, written `N · last <date>`. The sort uses `N` only** — the
+trailing date is provenance, not an ordering key, which is what makes "descending" well defined on
+a two-part value. **A missing `observed:` reads as `1 · last <the entry's origin date>`**, never as
+zero: the field ships after this section does, and no live entry carries one yet, so absent is the
+normal reading rather than the exception.
+
+**An item's date is its `origin:` date** — not its `decision:` date and not its `resolution:` date,
+both of which record when someone *acted* on the entry rather than when it arrived. They diverge in
+practice: PB-0007 carries `origin: … 2026-07-24` and `decision: kept-open · 2026-07-27`. An entry
+with no parseable `origin:` date sorts last within its bucket, above only the `PB-NNNN` tiebreak.
 
 **Documents** — inbound count ascending (zero first), then age descending, then path ascending.
 Non-`live` documents are excluded from the bare view.
@@ -240,31 +260,87 @@ Non-`live` documents are excluded from the bare view.
 **`checked` is not an ordering key in the bare view** — it *partitions*: checked orphans collapse
 into a count line rather than sorting lower. It becomes an ordering key only under `--all`, where
 those rows are expanded back inline; there, at equal inbound count, `checked` empty prints before
-`checked` set.
+`checked` set. **`--all` does include non-`live` documents** — they are most of what it adds. But
+**`checked` orders only `live` rows; non-`live` rows sort after all `live` rows at equal inbound
+count.** `checked` is meaningless on a `done` or `superseded-by` row and is empty there by
+construction, so without this every superseded document would float above the orphans a user has
+confirmed are still live — the exact rows `--all` was opened to inspect.
 
 **Age** — for both nouns, days since the document's or entry's date. A document's date is the
-`YYYY-MM-DD` **filename prefix** where the filename has one; where it does not, fall back to the
-file's first-commit date:
+`YYYY-MM-DD` **filename prefix** where the filename has one; **a prefix that is not a real calendar
+date is treated as no prefix, and the git fallback runs** — `2026-13-45-foo.md` has the shape
+without the meaning, and shape alone would resolve it to nonsense. Where no usable prefix exists,
+fall back to the file's first-commit date:
 
 ```bash
-git log --diff-filter=A --format=%ad --date=short -1 -- <path>
+R="$(git rev-parse --show-toplevel)" && [ -n "$R" ] || exit
+( cd "$R" && git log --diff-filter=A --format=%ad --date=short -1 -- "<path>" )
 ```
+
+**Run it from the repo root, exactly as pinned — an empty result for a path you know is tracked
+means the pin did not fire.** git pathspecs are cwd-relative and every `<path>` here is
+repo-relative by definition, so from any subdirectory the unpinned command returns empty and exits
+0 — indistinguishable from untracked. The sorts-last fallback then fires for every prefix-less
+document and the whole document ordering is silently wrong. The guard and the subshell are the ones
+§ "Inbound reference count" already pins, for the same two reasons: `[ -n "$R" ]` is the real check
+because command-substitution failure does not propagate, and the subshell keeps the `cd` out of the
+caller's shell.
 
 **`--date=short` matters: it yields `YYYY-MM-DD`, the same shape as the filename prefix,
 so the two sources are directly comparable. Without it `%ad` emits a long RFC-style date
 and the two age sources are not interchangeable.** For a document deleted and later re-added,
 this reports the re-add date rather than the original one — `-1` takes the newest matching commit.
-That is the intended reading: the current document's age, not its ancestor's.
+The same holds for a renamed document: it reports the rename date. That is the intended reading:
+the current document's age, not its ancestor's.
 
 If neither resolves — an untracked file with an undated name — the document **sorts last within its
 inbound-count group**, above only the path tiebreak. There is deliberately no date column in the
 index: a stored date would be a second thing to keep true, and both sources here are already
 authoritative.
 
-The trailing id/path key exists so the order is **total**. Every key above it can tie, and two runs
-of the same query must print the same order or the output stops being trustworthy.
+The trailing id/path key exists so the order is **total** — but only *given a band assignment*.
+Every key above it can tie, and two runs of the same query must print the same order or the output
+stops being trustworthy. The bands are therefore the only place a rerun can diverge, which is
+exactly why the band test above is pinned to a fixed list of fields.
 
-**Across the two nouns, within one band: items print before documents.** Their importance keys are
-different scales and are not comparable; the tie-break is that an item is an undischarged decision
-and a document is a reference. Interleaving therefore happens *between* bands — a `direct` document
-outranks a `related` item — not inside one.
+**Across the two nouns: items print before documents in both modes** — within a band in query mode,
+and as the block order in bare mode. Their importance keys are different scales and are not
+comparable; the tie-break is that an item is an undischarged decision and a document is a
+reference. Interleaving therefore happens *between* bands — a `direct` document outranks a
+`related` item — not inside one.
+
+### Worked example — `/backlog doc index`
+
+Built from the live backlog and the real `docs/` tree so every value is checkable: inbound counts
+come from § "Inbound reference count", dates from the pinned command above.
+
+**`direct`** — items first, then documents:
+
+| Row | Keys | Why it sits here |
+|---|---|---|
+| PB-0016 | `promoted` · obs 1 · 2026-07-27 | Best bucket among the open direct items. |
+| PB-0022 | `promoted` · obs 1 · 2026-07-27 | Ties PB-0016 on bucket, on `observed` (both absent, both read 1) and on age (both origin 2026-07-27) — so the `PB-NNNN` tiebreak decides, and it loses. |
+| *2 kept-open* | PB-0017, PB-0019 | Rank 4 collapses to a count instead of printing rows. |
+| `docs/superpowers/plans/2026-07-27-backlog-browsing-and-doc-index.md` | 1 inbound · 2026-07-27 | Lowest inbound count of the direct documents, so it leads them. |
+| `docs/superpowers/specs/2026-07-27-backlog-browsing-and-doc-index-design.md` | 2 inbound · 2026-07-27 | Next inbound count up. |
+| `docs/ideas/backlog-browsing-and-doc-tracking.md` | 3 inbound · 2026-07-27 | Highest inbound count here — and its date came from the git fallback, because the filename carries no `YYYY-MM-DD` prefix. |
+
+**`related`** — bears on the index without being about it:
+
+| Row | Keys | Why it sits here |
+|---|---|---|
+| PB-0005 | `undecided` · obs 1 · 2026-07-24 | Has **no `decision:` line**, so it reads as `undecided` by the default above. Its subject is rediscovering dismissed ideas — the same problem the index's `## Declined` block has, without being about the index. |
+| `docs/superpowers/specs/2026-06-05-absolute-markdown-paths-in-review-handoffs-design.md` | 2 inbound · 2026-06-05 | Ties the next row on inbound count *and* on age, and wins the path tiebreak — `absolute…` sorts before `delegating…`. |
+| `docs/superpowers/specs/2026-06-05-delegating-research-spikes-design.md` | 2 inbound · 2026-06-05 | Loses that path tiebreak. |
+| `docs/superpowers/specs/2026-01-22-document-review-system-design.md` | 2 inbound · 2026-01-22 | Ties both rows above on inbound count and loses on age — 2026-01-22 is older than 2026-06-05, and age sorts descending. |
+
+Read across the two bands and the between-band rule is visible: the `direct` plan document outranks
+the `related` item PB-0005, even though items outrank documents *within* a band. Every key does
+visible work — the bucket separates `promoted` from the collapsed `kept-open`; `observed` and age
+both tie among the promoted pair so the `PB-NNNN` tiebreak decides it; inbound count orders the
+`direct` documents; age orders the `related` ones; and path settles the pair that ties on both.
+
+**These inbound counts include this example.** The plan that carries this section is itself a
+document under `docs/`, so citing a path here adds one to that path's count — the meta-document
+inflation § "Inbound reference count" warns about, visible in the feature's own documentation. The
+numbers above are as-measured with this section in place, which is what makes them checkable.
