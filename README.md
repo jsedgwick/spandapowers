@@ -125,6 +125,26 @@ See `skills/writing-skills/SKILL.md` for the complete guide.
 
 Superpowers updates are somewhat coding-agent dependent, but are often automatic.
 
+## Configuring models and review volume
+
+Spandapowers reads its operational policy — which model each dispatch role uses, and how much review work runs — from up to three files:
+
+| layer | path | notes |
+|---|---|---|
+| **user** | `~/.claude/spandapowers.md` | optional, personal, not checked in, Claude Code only |
+| **project** | `<repo>/.spandapowers/config.md` | optional, checked into your repo, works on every harness, **never created for you** |
+| **shipped** | `<plugin-root>/config/spandapowers.md` | the defaults |
+
+**Precedence is `user > project > shipped` — your personal file wins.** This deliberately inverts the git-config convention, because your personal file is a spend ceiling: a repo you clone must not be able to raise it.
+
+Each layer is **partial and per-row** — a user file that changes one model inherits everything else. The user and project files are read live; changing the shipped file requires a version bump so the plugin snapshot picks it up.
+
+See `config/spandapowers.md` for the full key list, recognized values, and defaults.
+
+**`/spandapowers-config`** prints your merged configuration with a per-row provenance column, replays any warnings, and shows how many subagent dispatches your current settings imply per feature cycle. It costs nothing to run, and `/spandapowers-config scaffold` writes a starter file with every key commented out at its default. On harnesses without slash commands, ask in plain language for the same thing.
+
+Every run closes with a **spend report** attributing dispatch count, wall-clock and tokens by role and by pass — so you can see which knob is actually worth turning.
+
 ## License
 
 MIT License - see LICENSE file for details
