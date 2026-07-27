@@ -97,6 +97,11 @@ starter config file containing **every recognized key, commented out, at its shi
 the user edits a correct file rather than authoring one from memory. This removes most of the
 typo class the warn-on-fallback rules exist to catch.
 
+"Every recognized key" means **every key in `config/spandapowers.md`'s `## models` and `## limits`
+tables** — those two tables are the single source of truth for *which* keys exist,
+and § "Recognized values" lists the legal values for them. Adding a row to `models` or `limits` is
+what makes `scaffold` emit the key.
+
 Default target is the user layer, `~/.claude/spandapowers.md`. Write the project layer,
 `<repo>/.spandapowers/config.md`, on request.
 
