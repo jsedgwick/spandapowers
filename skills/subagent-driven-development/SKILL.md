@@ -294,7 +294,7 @@ Otherwise: collect the list of files touched during this SDD run via `git diff -
 
 **If `diff_paths` is empty** (no files changed since `diff_base`): the impl run produced no work. Skip the burndown-reviews invocation entirely and proceed directly to `finishing-a-development-branch` with a brief note to the user that nothing was changed.
 
-Otherwise invoke the `burndown-reviews` skill with `stage=impl`, `artifact_path=<repo root>`, `predecessor={ plan_path, diff_base, diff_paths }`, `fixer_model=fable`. Wait for the loop to terminate. The trajectory report is shown to the user as part of its return.
+Otherwise invoke the `burndown-reviews` skill with `stage=impl`, `artifact_path=<repo root>`, `predecessor={ plan_path, diff_base, diff_paths }`, `burndown_intent=<the detected intent>`, and `resolved_config`. Wait for the loop to terminate. The trajectory report is shown to the user as part of its return.
 
 ## Product Advisory Pass
 
@@ -306,7 +306,7 @@ If `advisor_intent == skip` (re-check intent here; last-write wins): skip this s
 
 **If the freshly-derived `diff_paths` is empty** (no files changed this run): skip the product advisor entirely — nothing was built, nothing to advise on.
 
-Otherwise invoke the `product-advisor` skill with `stage=impl`, `artifact_path=<repo root>` (always the repo root at impl), `diff_scope={ diff_base, diff_paths }` (as derived above), `backlog_path=docs/superpowers/product-backlog.md`, `origin_ref=<the run's plan name>`. Depth and model come from the skill's stage mapping — never pass them. The skill emits an **end-of-run digest** (print-only — no gate, no file written) and appends any new ideas to the backlog as `open`.
+Otherwise invoke the `product-advisor` skill with `stage=impl`, `artifact_path=<repo root>` (always the repo root at impl), `diff_scope={ diff_base, diff_paths }` (as derived above), `backlog_path=docs/superpowers/product-backlog.md`, `origin_ref=<the run's plan name>`, `advisor_intent=<the detected intent>`, and `resolved_config`. Depth comes from the skill's stage mapping and the model from the `advisor` config role — never pass either. The skill emits an **end-of-run digest** (print-only — no gate, no file written) and appends any new ideas to the backlog as `open`.
 
 **Commit the backlog append before invoking `finishing-a-development-branch`** so the tree is clean entering finishing:
 
