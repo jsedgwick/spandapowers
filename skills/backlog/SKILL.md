@@ -195,3 +195,70 @@ under-counts documents cited by bare filename. Both errors push the same way —
 prompt, never a verdict. So inbound count is a **heuristic prompt to look, not proof of
 abandonment** — which is exactly why the `checked` action exists: the user, not the count, decides
 whether a document is still live.
+
+## Ranking
+
+Two modes over **one shared set of ordering keys**. The importance keys are identical in both
+modes; **the layout is not.** Query mode interleaves the two nouns under relevance bands. Bare mode
+has no relevance signal to interleave by, so it segments them into blocks ordered by those same keys.
+
+### Relevance bands
+
+Relevance is host judgement with no score, so it cannot be a sort key and cannot produce a
+well-defined tie. Instead assign each candidate row to exactly one of **two named bands**, and the
+bands — not a number — are the primary order:
+
+| Band | Test |
+|---|---|
+| `direct` | The row **is about** the query. |
+| `related` | The row **bears on** the query without being about it. |
+
+All `direct` rows print above all `related` rows. **Within a band**, the importance ordering below
+applies strictly. Anything you would not put in either band is below the **relevance floor** and is
+**not printed at all** — there is no third band and no ranked-last tail.
+
+Two bands, not five: "is about it" versus "bears on it" can be defended consistently across
+sessions, which is what makes the ordering reproducible. A finer scale would be invented precision.
+
+### Importance
+
+**Items** — decision bucket, then `observed` descending, then age descending, then `PB-NNNN`
+ascending.
+
+| Rank | Bucket |
+|---|---|
+| 1 | `promoted-now` |
+| 2 | `promoted` |
+| 3 | `undecided` |
+| 4 | `kept-open` (collapses to a count) |
+
+`done` and `wontfix` are hidden unless `--all`.
+
+**Documents** — inbound count ascending (zero first), then age descending, then path ascending.
+Non-`live` documents are excluded from the bare view.
+
+**`checked` is not an ordering key in the bare view** — it *partitions*: checked orphans collapse
+into a count line rather than sorting lower. It becomes an ordering key only under `--all`, where
+those rows are expanded back inline; there, at equal inbound count, `checked` empty prints before
+`checked` set.
+
+**Age** — for both nouns, days since the document's or entry's date. A document's date is the
+`YYYY-MM-DD` **filename prefix** where the filename has one; where it does not, fall back to the
+file's first-commit date:
+
+```bash
+git log --diff-filter=A --format=%ad -1 -- <path>
+```
+
+If neither resolves — an untracked file with an undated name — the document **sorts last within its
+inbound-count group**, above only the path tiebreak. There is deliberately no date column in the
+index: a stored date would be a second thing to keep true, and both sources here are already
+authoritative.
+
+The trailing id/path key exists so the order is **total**. Every key above it can tie, and two runs
+of the same query must print the same order or the output stops being trustworthy.
+
+**Across the two nouns, within one band: items print before documents.** Their importance keys are
+different scales and are not comparable; the tie-break is that an item is an undischarged decision
+and a document is a reference. Interleaving therefore happens *between* bands — a `direct` document
+outranks a `related` item — not inside one.
