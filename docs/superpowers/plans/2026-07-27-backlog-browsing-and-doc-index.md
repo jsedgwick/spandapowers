@@ -500,8 +500,14 @@ those rows are expanded back inline; there, at equal inbound count, `checked` em
 file's first-commit date:
 
 ```bash
-git log --diff-filter=A --format=%ad -1 -- <path>
+git log --diff-filter=A --format=%ad --date=short -1 -- <path>
 ```
+
+**`--date=short` matters: it yields `YYYY-MM-DD`, the same shape as the filename prefix,
+so the two sources are directly comparable. Without it `%ad` emits a 30-character RFC-style date
+and the two age sources are not interchangeable.** For a document deleted and later re-added,
+this reports the re-add date rather than the original one — `-1` takes the newest matching commit.
+That is the intended reading: the current document's age, not its ancestor's.
 
 If neither resolves — an untracked file with an undated name — the document **sorts last within its
 inbound-count group**, above only the path tiebreak. There is deliberately no date column in the

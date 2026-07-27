@@ -347,7 +347,12 @@ prints before `checked` set.
 **Age** — for both nouns, days since the document's or entry's date. A document's date is the
 `YYYY-MM-DD` **filename prefix** where the filename has one; where it does not
 (`README.codex.md`, `testing.md`, `polyglot-hooks.md`), it falls back to the
-file's first-commit date, `git log --diff-filter=A --format=%ad -1 <path>`. If neither resolves —
+file's first-commit date, `git log --diff-filter=A --format=%ad --date=short -1 -- <path>`.
+**`--date=short` matters: it yields `YYYY-MM-DD`, the same shape as the filename prefix,
+so the two sources are directly comparable. Without it `%ad` emits a 30-character RFC-style date
+and the two age sources are not interchangeable.** For a document deleted and later re-added,
+this reports the re-add date rather than the original one — `-1` takes the newest matching commit.
+That is the intended reading: the current document's age, not its ancestor's. If neither resolves —
 an untracked file with an undated name — the document **sorts last within its inbound-count group**,
 above only the path tiebreak. There is deliberately no date column in the index: a stored date
 would be a second thing to keep true, and both sources here are already authoritative.
