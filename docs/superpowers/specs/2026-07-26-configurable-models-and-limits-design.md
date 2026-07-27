@@ -58,8 +58,10 @@ stretching it: they resolve, measure and print, and change no dispatch decision.
   per-cycle dispatch allowance. It is the natural follow-on to § "Run spend reporting", and that
   measurement is its precondition — a budget tuned against estimated spend rather than observed spend is a
   budget tuned wrong. Deliberately deferred, not rejected; an implementer must not build it in this cycle.
-- **Enforcing a project's configuration on a contributor.** See § "Resolution order" — the precedence
-  order makes a floor unenforceable by construction, and that is the intended trade.
+- **Enforcing a project's configuration on a contributor.** See § "Resolution order" — **on Claude Code**
+  the precedence order makes a floor unenforceable by construction, and that is the intended trade. On the
+  other harnesses, which have no personal layer, the project file is the top layer and a floor *is* enforced
+  there as a side effect; see § "Resolution order" → **Harness scope**.
 
 ## The configuration surface
 
@@ -70,7 +72,7 @@ consumer is an LLM reading it as text, and because it is the format this repo's 
 content already uses. **All three layers use this identical format** — same sections, same keys, same
 parsing — differing only in path, and in that the two optional layers may carry any subset of the rows.
 The filenames are *not* uniform (`spandapowers.md` for the user and shipped layers,
-`.spandapowers/models.md` for the project layer, whose directory already carries the name); each layer is
+`.spandapowers/config.md` for the project layer, whose directory already carries the name); each layer is
 found at its own fixed path per § "Resolution order", so nothing globs for a filename.
 
 **New file: `<plugin-root>/config/spandapowers.md`**
@@ -104,7 +106,7 @@ Three file layers. Each is **partial**: it need only contain the rows it changes
 section entirely.
 
 1. `~/.claude/spandapowers.md` — **user**, optional, personal, not checked in.
-2. `<repo>/.spandapowers/models.md` — **project**, optional, checked into the consumer repo.
+2. `<repo>/.spandapowers/config.md` — **project**, optional, checked into the consumer repo.
 3. `<plugin-root>/config/spandapowers.md` — **shipped defaults**.
 
 **Precedence is user > project > shipped: the personal file wins.** This deliberately inverts the
@@ -139,7 +141,7 @@ it directly or an upstream skill handed off as a downstream pipeline transition 
 `brainstorming` § "Top-level detection" treats the three). A feature cycle is therefore **three runs —
 spec, plan, impl — resolving three times**, typically in three sessions; nothing carries across a run
 boundary, since a memoized value could not survive a session boundary anyway. A user editing
-`~/.claude/spandapowers.md` — or a teammate landing a change to `<repo>/.spandapowers/models.md` —
+`~/.claude/spandapowers.md` — or a teammate landing a change to `<repo>/.spandapowers/config.md` —
 between spec and impl sees the change from the next stage on, never mid-stage.
 
 **Resolved exactly once per run.** The top-level skill resolves both sections before any dispatch,
@@ -154,15 +156,18 @@ the missing-plugin-file rule again; it must not quietly resolve for itself, whic
 resolution point this rule exists to remove. **One carve-out: `escalating-to-workflows` is consulted, not
 dispatched** — absent config there, the consult defaults to `enabled` (the shipped value, and today's
 behavior), neither aborting nor falling through (§ "`workflow_escalation`"). Top-level entry points
-(`/product-advisor` standalone, `requesting-code-review` invoked directly) resolve for themselves at run
-start, exactly as the three stage entries do; the research delegate is a **third such case, conditional on
-question 2 below**. Everything else in § "Who resolves what, and when" reads the run-level value at the point
+(`/product-advisor` standalone, `requesting-code-review` invoked directly, and `/spandapowers-config` —
+which resolves exactly as a run start would, but is not a run: it dispatches nothing and closes no report)
+resolve for themselves at run start, exactly as the three stage entries do; the research delegate is a
+**fourth such case, conditional on question 2 below**. Everything else in § "Who resolves what, and when" reads the run-level value at the point
 noted there — the single point I1's once-per-run warning hangs on.
 
 **Two environment questions must be settled empirically during implementation, with one recorded answer
 each** — verified against a named Claude Code build, build and result recorded, per the 2026-06-10 spec's
 precedent for environment claims. § Verification carries a criterion for each. (§ "Run spend reporting"
-adds a third, on an unrelated subject, under the same discipline.)
+records a *third* environment claim, on an unrelated subject and under the same discipline — but that one
+is **already settled**, answered empirically while this spec was written, not left open for
+implementation. See § "Token observability — settled, not open".)
 
 1. **How a skill locates the plugin root.** `$CLAUDE_PLUGIN_ROOT`, which this repo already uses for
    exactly this purpose (`hooks/hooks.json` line 9, `hooks/session-start` line 49); or the skill's own
@@ -191,12 +196,11 @@ the snapshot, are read live, and survive version bumps.
 
 **Harness scope.** `~/.claude/spandapowers.md` is Claude-Code-specific, and a portable user-override
 location across four harnesses is its own design — **out of scope for this cycle**. But
-`<repo>/.spandapowers/models.md` is **not** harness-specific: it is a plain file in the consumer's own
+`<repo>/.spandapowers/config.md` is **not** harness-specific: it is a plain file in the consumer's own
 repo, read by whatever agent is running there, so it works identically on Codex, Cursor
 (`.cursor-plugin/`), OpenCode (`.opencode/`) and Gemini (`gemini-extension.json`). Those harnesses
 therefore get a **real override layer**, not just the shipped defaults, and configuring anything there no
-longer means editing the shipped file — which is the whole of what the previous two-layer design left them
-with. What they still lack is only the *personal* layer, and the consequence is precise: on a
+longer means editing the shipped file. What they still lack is only the *personal* layer, and the consequence is precise: on a
 non-Claude-Code harness the project file is the top layer, so a repo's checked-in posture is authoritative
 there and the spend-ceiling guarantee above does not hold. That is a materially smaller limitation than
 the one this replaces, and the part of it still worth closing later. The shipped file continues to reach
@@ -204,7 +208,8 @@ every harness build (§ Changes records the sync-script disposition), so default
 
 ### Fallback granularity
 
-Fallback is **per row**, not per file, and the rule is identical at all three layers. A malformed or
+Fallback is **per row**, not per file, and the rule is identical at both optional layers (user and
+project); a bad row in the shipped layer has nothing beneath it and is fatal — see § Validation. A malformed or
 missing row falls back to the next layer *for that row alone* — user → project → shipped — and the rest of
 the file is still honored. A row whose value is unparseable is treated as absent. A user file may
 therefore change one model and inherit everything else from the project file, which in turn changes one
@@ -288,7 +293,9 @@ It also replays **every warning the resolution produced**, which is otherwise on
 full spec/plan/impl cycle is up to N subagent dispatches.** `N` is computed with the arithmetic already in
 § Problem — per burndown, `burndown.rounds × 3 + 2`; per cycle, that summed over the stages in
 `burndown.stages`, plus one advisor dispatch per stage in `advisor.stages`. At the shipped defaults that
-is `(7 × 3 + 2) × 3 + 3` = **72**. The figure covers the config-governed dispatches only; SDD's per-task
+is § Problem's **69** config-governed burndown dispatches (`(7 × 3 + 2) × 3`) **plus one advisor dispatch
+per stage in `advisor.stages`** (`+ 3`) = **72** — the 3-dispatch delta against § Problem's figure is the
+advisor, which § Problem excludes. The figure covers the config-governed dispatches only; SDD's per-task
 `implementer` and `task-reviewer` dispatches scale with the plan's task count and are not knowable before
 a plan exists, and the printed line **says so** rather than letting `N` be read as a total.
 
@@ -307,8 +314,12 @@ with defaults would raise volume without their knowing.
 **Secondary benefit: a cheap smoke test for the two environment questions.** Question 1 (how a skill
 locates the plugin root) and question 2 (whether a dispatched subagent can reach it) are otherwise
 observable only by starting a real run and watching what happens. Invoking `/spandapowers-config` on a
-given harness build exercises question 1 directly and for free; § Verification carries a criterion for
-using it that way.
+given harness build reaches the shipped layer for free, and is **evidence for question 1 only insofar as
+it uses the same plugin-root mechanism the skills use** — the command body is a slash command, not a
+skill, so it exercises neither `$CLAUDE_PLUGIN_ROOT`-in-a-skill nor a skill's own base directory as such.
+The **authoritative** criterion remains § Verification's "Shipped-default path exercised with neither
+optional layer present", which runs through a real skill; § Verification carries a smoke-test criterion
+for the command alongside it.
 
 **Harness reach.** `commands/` is excluded from the downstream Codex plugin
 (`scripts/sync-to-codex-plugin.sh`, `EXCLUDES` array), so the slash command itself is a Claude-Code
@@ -482,19 +493,48 @@ genuinely new fallback here, written into the SDD edit rather than left implicit
 
 ## Run spend reporting
 
-Every run closes with a **spend report**. The load-bearing requirement is that it is an **attribution, not
+Every run closes with a **spend report** — every run, meaning **every self-resolving top-level entry that
+dispatches**: the three stage entries, a direct `requesting-code-review`, `/product-advisor` standalone,
+and, on question 2's *reachable* branch, the research delegate (§ Changes assigns the step to each).
+`/spandapowers-config` is the one self-resolver excluded, because it dispatches nothing and so has no
+spend to report. The load-bearing requirement is that it is an **attribution, not
 a total**: it must show specifically where the time *and* the money went. A single number tells a user
 their cycle was expensive, which they already knew; it does not tell them which knob to turn.
 
 ### What it attributes
 
-Two axes, both required, at minimum **dispatch count, wall-clock time, and tokens/cost** per cell:
+Two axes, both required, at minimum **dispatch count, wall-clock time, and tokens** per cell:
 
 - **By role** — `reviewer-a`, `reviewer-b`, `fixer`, `implementer`, `task-reviewer`, `research-delegate`,
   `advisor`. This is the axis that maps onto the model table, so a user can see whether their
   `reviewer-b = sonnet` choice actually mattered against `fixer` firing once per round.
 - **By pass/stage** — which pass (burndown, advisor, SDD implementation, research spike) and which stage
   consumed the run. This is the axis that maps onto the limits table.
+
+**Nested spend is itemized, not absorbed.** The research delegate is *itself* a dispatched subagent that
+runs `writing-plans`, SDD and two internal burndown passes (§ "Resolution order", question 2), so a single
+`research-delegate` usage block can hide dozens of nested dispatches — potentially the largest single line
+in a run. Reporting it as one opaque row would defeat the section's whole purpose at exactly the point
+where the spend is biggest. So **the delegate returns its own spend breakdown to the host, which merges it**
+rather than reporting one aggregate row. Consequences an implementer must honor:
+
+- `delegate-prompt.md` gains a spend-breakdown return alongside its existing return contract — the delegate
+  already closes with a run-spend report of its own (it is a listed run-close entry), so this reuses that
+  artifact rather than adding a second accounting path.
+- **Double-counting is the hazard.** Whether the host's `research-delegate` usage block already includes
+  nested subagent tokens is not established, and this spec does not assume it. The implementation must
+  determine it empirically and then follow one rule, stated in the report: either the host's block is the
+  total and the merged breakdown *partitions* it, or the block covers the delegate's own turns only and the
+  breakdown *adds* to it. The report must never present a figure that is the sum of an aggregate and its
+  own components.
+- The delegate's merged rows keep their own role and pass labels, so a `fixer` dispatch inside the
+  delegate's internal burndown is attributed to `fixer`, marked as delegate-nested rather than host-level.
+
+**Tokens, not cost.** The usage block returns one undifferentiated `subagent_tokens` total per dispatch —
+no input/output split and no model attached (§ "Token observability") — so a currency figure cannot be
+measured, only derived from a pricing table plus an assumption about token type. The report therefore
+states **tokens**. If a cost figure is ever wanted, it is a **labelled estimate** derived from tokens ×
+the configured model for that role, presented as an estimate and never as a measured number.
 
 It also reports:
 
@@ -516,11 +556,20 @@ Round | Findings | H | M | L | nit | Applied | Override | Escalated | Deferred).
    per-round axis is one the table already indexes, and a second round-indexed table would force the
    reader to join two tables by round to answer "which round was expensive?".
 2. **One adjacent per-role table** under the same § "Trajectory report" heading, because role attribution
-   has no axis in a round-indexed table at all and cannot be expressed as more columns.
+   has no axis in a round-indexed table at all and cannot be expressed as more columns. That table only
+   ever sees the three roles the burndown itself dispatches — `reviewer-a`, `reviewer-b`, `fixer`.
 
 The **run-level** report — the pass/stage axis, the rounds-versus-cap line, and the skip accounting — is
 emitted by the top-level skill at run close, since it spans passes the burndown never sees (advisor, SDD,
-research spike). Three surfaces, one axis each; no figure appears on two of them.
+research spike).
+
+**The run-level report also carries a per-role table**, for the roles the **parent** dispatched:
+`implementer`, `task-reviewer`, `advisor`, `research-delegate`. Without it the by-role axis has no home
+for four of the seven roles, and at impl the dominant spend — `implementer` and `task-reviewer` — would be
+unattributable anywhere. The burndown's own three roles are **not** repeated there: they appear as a
+single **pass total** for the burndown, pointing at the trajectory report's per-role table for the
+breakdown. The two role tables therefore partition the seven roles between them, and no figure appears on
+two of them.
 
 ### Whole-cycle roll-up — scoped out
 
@@ -543,7 +592,7 @@ tool_uses: 32
 duration_ms: 410423</usage>
 ```
 
-Verified on the Claude Code build in use on 2026-07-27, across all 17 reviewer and fixer dispatches of
+Verified on Claude Code **2.1.220**, across all 17 reviewer and fixer dispatches of
 this spec's own burndown. So all three attribution axes the report needs — **dispatch count** (counted by
 the orchestrator), **tokens** (`subagent_tokens`), and **wall-clock** (`duration_ms`) — are available per
 dispatch, which is exactly the granularity the per-role and per-stage breakdown requires. `tool_uses` is
@@ -632,7 +681,7 @@ warn-on-fallback rule, the I1 diversity invariant, the I3 Fable version floor, t
 and a pointer to `/spandapowers-config` and its plain-language equivalent. Single source of truth for
 operational policy, written to be read directly by a user.
 
-**Project layer — documented here, never created.** `<repo>/.spandapowers/models.md` is a file in the
+**Project layer — documented here, never created.** `<repo>/.spandapowers/config.md` is a file in the
 *consumer's* repo, not in this one. Nothing in this plugin creates it, and no run treats its absence as a
 problem; it is documented in `config/spandapowers.md` and the README so a team knows the layer exists, and
 `/spandapowers-config`'s scaffold action can write a starter copy on request. Say explicitly that it is
@@ -719,24 +768,35 @@ invokes no skill and dispatches no agent, so the body carries the behavior direc
   `Dispatches | Wall | Tokens` to the existing column list (line 102) and its Σ totals row, plus an
   **adjacent per-role table** below it — one row per role this run dispatched, same three measures. The
   report's existing termination trigger (line 88, "after every termination") is unchanged and covers the
-  new content; do not add a second emission point. Under the *not observable* branch of the third
-  environment question, the `Tokens` column is emitted with an explicit unavailable marker, never an
-  estimate. The round-8 caveat ("inventory rows show Findings + severity breakdown only") does **not**
+  new content; do not add a second emission point. Per the degradation rule in § "Token observability —
+  settled, not open": if a future build or harness stops returning the usage block, the `Tokens` column is
+  emitted with an explicit unavailable marker, never an estimate and never silently omitted. The round-8 caveat ("inventory rows show Findings + severity breakdown only") does **not**
   extend to the new columns: the inventory pass dispatches two reviewers and its spend is real.
 
-### Run-close spend report — the three stage entries and `requesting-code-review`
+### Run-close spend report — every dispatching top-level entry
 
-`brainstorming/SKILL.md`, `writing-plans/SKILL.md`, `subagent-driven-development/SKILL.md` and
-`requesting-code-review/SKILL.md` — the four top-level resolvers — each gain a **run-close step** emitting
-the run-level half of § "Run spend reporting": the pass/stage attribution, the rounds-actually-run versus
-configured-cap line, and the skip accounting distinguishing **intent-skipped** from **config-skipped**.
-The same four files already gain a run-*start* resolution step below; these bracket it.
+Each file that starts a **run** gains a **run-close step** emitting the run-level half of § "Run spend
+reporting". The step is **scoped to what the file actually holds** — an implementer must not emit a field
+with no source:
+
+| file | emits |
+|---|---|
+| `brainstorming/SKILL.md`, `writing-plans/SKILL.md`, `subagent-driven-development/SKILL.md` | the **full** step: pass/stage attribution, the parent-dispatched per-role table, the rounds-actually-run versus configured-cap line, and the skip accounting distinguishing **intent-skipped** from **config-skipped** |
+| `requesting-code-review/SKILL.md` | dispatch count, wall-clock and tokens **by role and by pass only**. It runs no burndown and no advisor, so it holds no `burndown_intent`, no `advisor_intent` and no round cap: the rounds-vs-cap line and the skip accounting are **omitted, not emitted empty** |
+| `skills/product-advisor/SKILL.md`, **`stage=standalone` only** | the same reduced form. A standalone advisor run is real spend and must report it; the three checkpoint-driven stages report through their parent instead, and add nothing here |
+| `delegating-research-spikes/delegate-prompt.md`, on question 2's ***reachable*** branch only | the full step for the delegate's own internal cycle, which it self-resolves and whose internal burndowns it dispatches. On the *not reachable* branch the delegate is not a resolver and emits no run-close report |
+
+The three stage entries, `requesting-code-review` and standalone `product-advisor` already gain a
+run-*start* resolution step; these bracket it.
 
 - The pass/stage figures come from what the parent dispatched or invoked during the run. The burndown's
   own per-round and per-role detail stays in its trajectory report and is **not** restated here — the
-  run-level report names the burndown pass and its totals, and points at that table.
+  run-level report names the burndown pass and its totals, and points at that table. The run-level per-role
+  table covers only the roles the **parent** dispatched — `implementer`, `task-reviewer`, `advisor`,
+  `research-delegate` — per § "Relationship to the existing trajectory report".
 - The skip accounting reads each pass's own three-valued intent and the resolved `*.stages` value, both
-  of which the parent already holds; no new state is introduced to produce it.
+  of which the parent already holds; no new state is introduced to produce it. It applies to the three
+  stage entries and the delegate only — the entries above that hold neither.
 - **No cross-run persistence** — see § "Whole-cycle roll-up". Each run reports its own spend and nothing
   more.
 
@@ -912,7 +972,7 @@ name roles rather than models. `model: inherit` is unchanged in all three (and i
   file and restore the backup if one existed, stated as a required final step.
 - Add a second case exercising the **shipped-default path with no user file present** (§ Verification).
   The backup step above already leaves the machine in that state, so the two cases compose.
-- Add a third case for **three-layer precedence**: a project-level `.spandapowers/models.md` in the test
+- Add a third case for **three-layer precedence**: a project-level `.spandapowers/config.md` in the test
   repo setting `burndown.rounds`, overridden by the user file, then honored once the user row is removed.
   The project file lives in a disposable test repo, so it needs no teardown beyond discarding that repo —
   state that, so a tester does not apply the home-directory backup ceremony where it is not needed.
@@ -920,9 +980,11 @@ name roles rather than models. `model: inherit` is unchanged in all three (and i
 ### `README.md` — discovery surface
 
 Config is persistent, user-editable policy, and nothing else in this change tells a user it exists: a
-`RELEASE-NOTES.md` entry is an announcement, not a discovery surface. Add a short section (after
-§ "Updating", alongside the other post-install topics) naming **all three** paths —
-`~/.claude/spandapowers.md` (user), `<repo>/.spandapowers/models.md` (project, checked in, optional and
+`RELEASE-NOTES.md` entry is an announcement, not a discovery surface. Add a short section **after the
+top-level `## Updating` heading at line 124** — *not* the `### Updating` subsection at line 48 under
+`## Installation` / `### Claude Code` — alongside the other post-install topics, naming **all three**
+paths —
+`~/.claude/spandapowers.md` (user), `<repo>/.spandapowers/config.md` (project, checked in, optional and
 never created for you), `<plugin-root>/config/spandapowers.md` (shipped defaults) — the override semantics
 (partial, per-row, **user > project > shipped**, with the one-line reason it inverts git-config
 precedence), the fact that the user and project files are read live while the shipped file requires a
@@ -993,7 +1055,7 @@ picks up `config/` and `commands/spandapowers-config.md`.
   project's `7`; with the project file removed too, the shipped default. Per-row partiality holds at each
   step: a user file changing only `burndown.rounds` still inherits the project file's model rows.
 - **Project layer works with no user layer.** With `~/.claude/spandapowers.md` absent, a
-  `<repo>/.spandapowers/models.md` row is honored — the case that carries the non-Claude-Code harnesses,
+  `<repo>/.spandapowers/config.md` row is honored — the case that carries the non-Claude-Code harnesses,
   where it is the top layer.
 - **`/spandapowers-config` costs nothing and matches a real run.** Invoking it dispatches **no** subagent,
   and the values and provenance it prints match what the next run in the same repo actually resolves —
@@ -1001,12 +1063,16 @@ picks up `config/` and `commands/spandapowers-config.md`.
   Its warnings fire for a collapsed `reviewer-a`/`reviewer-b` pair, an unparseable row (named with its
   file), and an empty `*.stages` cell. Its scaffold action refuses to overwrite an existing file without
   confirmation.
-- **The inspection command answers question 1 on the record.** Invoking `/spandapowers-config` on the
-  named build resolves `<plugin-root>/config/spandapowers.md`, demonstrating the chosen plugin-root
-  mechanism without starting a run; build and result recorded alongside questions 1 and 2's other evidence.
+- **The inspection command smoke-tests question 1, and is not the authority on it.** Invoking
+  `/spandapowers-config` on the named build resolves `<plugin-root>/config/spandapowers.md` without
+  starting a run; build and result recorded alongside questions 1 and 2's other evidence. It counts as
+  evidence **only insofar as it uses the same plugin-root mechanism the skills use** — it is a slash
+  command, not a skill. The authoritative criterion is the "Shipped-default path exercised with neither
+  optional layer present" bullet below, which runs through a real skill.
 - **Spend report attributes, and does not fabricate.** A run that exercises more than one role and more
   than one pass closes with a report broken out **by role and by pass/stage**, showing dispatch count,
-  wall-clock and tokens/cost per cell; it states rounds actually run against the configured cap, and
+  wall-clock and tokens per cell (no currency figure, or a visibly labelled estimate — § "What it
+  attributes"); it states rounds actually run against the configured cap, and
   distinguishes intent-skipped from config-skipped passes. The burndown's trajectory table carries the
   three new columns and the adjacent per-role table, with no figure duplicated between the two surfaces.
   **Token attribution reads the dispatch usage block** (`subagent_tokens` / `duration_ms`), already
@@ -1016,7 +1082,7 @@ picks up `config/` and `commands/spandapowers-config.md`.
 - The `burndown-reviews` manual verification passes, including the new round-count override case and its
   teardown.
 - **Shipped-default path exercised with neither optional layer present.** With `~/.claude/spandapowers.md`
-  moved aside and no `<repo>/.spandapowers/models.md`, a burndown run resolves every model and limit from
+  moved aside and no `<repo>/.spandapowers/config.md`, a burndown run resolves every model and limit from
   `<plugin-root>/config/spandapowers.md`, confirming question 1's chosen mechanism works on the named
   build. The user-override case does *not* cover this: overriding `burndown.rounds` passes even if
   plugin-root resolution is entirely broken.

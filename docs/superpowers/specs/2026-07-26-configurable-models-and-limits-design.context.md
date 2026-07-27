@@ -24,10 +24,17 @@ dispatched subagents. Their only Fable token was the `fixer_model=fable` argumen
 2. **Granularity: per-dispatch-kind, 7 roles.** Not two tiers, not four cost-profile groups.
    Rationale: lets the high-volume roles (`reviewer-a`/`b`, `fixer`, `implementer`) be turned
    down independently of the low-volume judgment ones.
-3. **Location: plugin default + user override.** `~/.claude/spandapowers.md` overrides
-   `<plugin>/config/spandapowers.md`, partial and per-row. Driven by the fact that skills execute
-   from a versioned snapshot cache, so an in-plugin edit needs a version bump to take effect
-   while the user file is read live.
+3. **Location: three layers, `user > project > shipped`.** `~/.claude/spandapowers.md` (user,
+   optional) overrides `<repo>/.spandapowers/config.md` (project, optional, checked in), which
+   overrides `<plugin>/config/spandapowers.md` (shipped defaults). Partial and per-row at every
+   layer. Driven by the fact that skills execute from a versioned snapshot cache, so an in-plugin
+   edit needs a version bump to take effect while the two optional files are read live.
+   **Precedence is deliberately inverted** against the git-config convention (where the more local
+   layer wins): the personal file is a **spend ceiling**, and a checked-in project file must not be
+   able to raise it — cloning a repo would otherwise spend more of a developer's budget than they
+   allowed. Accepted cost: a team can set a shared default but cannot enforce a floor.
+   **This supersedes the earlier two-layer choice** (plugin default + user override) recorded here
+   before. Decided at the 2026-07-27 spec-review gate, as part of folding in PB-0010.
 4. **Scope: models + four volume knobs.** `burndown.rounds`, `burndown.stages`,
    `advisor.stages`, `workflow_escalation`. Folded into this cycle rather than a second one,
    because they share the resolution mechanism entirely.
