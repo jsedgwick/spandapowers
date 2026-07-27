@@ -1,0 +1,166 @@
+---
+name: backlog
+description: "Use when asked to browse, search or review the product backlog or the document index — \"show me the backlog\", \"what's open\", \"what have we said about X\", \"is there a spec on this already\" — when a spec or plan has just been written and needs indexing, or at brainstorm run-start to surface prior art on the run's topic. Also use to reconcile the index against the filesystem. Zero subagent dispatch."
+---
+
+# Backlog
+
+## Overview
+
+One command over two nouns: product-backlog items (`PB-NNNN`) and whole documents. Browsing is
+free, read-mostly and conversational; every write is an explicit action you took or accepted.
+
+**Zero dispatch, absolutely.** No mode makes a `Task` call. Matching is host reasoning over files
+already in context — the same posture `commands/config.md` takes: *"Do not 'improve' it by
+dispatching an agent."* This is what makes the command cheap enough to be a habit rather than a
+considered action, which is the entire point.
+
+**Spec:** `docs/superpowers/specs/2026-07-27-backlog-browsing-and-doc-index-design.md` is
+authoritative. This file is the operational checklist.
+
+## Modes
+
+| Mode | Input | Output | Writes? |
+|---|---|---|---|
+| `browse` | optional query string | printed listing, then open conversation | only via an explicit accepted action |
+| `surface` | topic string, `resolved_config` | ≤3 docs + ≤3 items, or nothing | **no file write** — a yes sets `PB-NNNN` in run state; the caller writes `Promoted-from:` later |
+| `register` | path, keywords, hook, predecessor path (may be *none*), `resolved_config` | one appended or updated index line | yes, ridden on the caller's commit |
+| `reconcile` | none | diff report plus offers | only on acceptance |
+
+**Where `resolved_config` comes from.** `surface` reads `backlog_surfacing` and `register` reads
+`backlog_registration`, so both need the resolved config and neither may guess at it:
+
+- **`brainstorming` and `writing-plans` already hold a `resolved_config`** and already forward it to
+  every skill they dispatch that consumes a key. They pass it here the same way. No new resolution.
+- **`/backlog` invoked directly** holds no parent config, so it resolves the three layers itself —
+  the identical procedure `commands/config.md` performs. That resolution is pure file reading and
+  **costs zero dispatches**, so doing it here does not breach the zero-dispatch contract.
+- **If `resolved_config` is absent and cannot be resolved**, treat both keys as their shipped
+  default `enabled` and note it in one line. Per § "Error handling", a config read failure degrades;
+  it never blocks the caller's run.
+
+`browse` and `reconcile` take no config input: invoking `/backlog` *is* the explicit request, and
+neither key gates it.
+
+## The index file
+
+`docs/superpowers/doc-index.md`. Created on first write by `reconcile`; **never scaffolded empty**.
+
+```markdown
+# Document Index
+
+One line per document under `docs/`. Never content — the document is the content.
+Status: `live` | `done` | `superseded-by <path>`
+
+| path | status | keywords | hook | checked |
+|---|---|---|---|---|
+| docs/superpowers/specs/2026-07-24-self-actuating-backlog-design.md | live | backlog, decisions, promotion, triage | Decision lifecycle for PB items | |
+```
+
+A markdown table with unaligned pipes: it renders correctly and each document is exactly one line,
+so it diffs cleanly. **A pipe inside `keywords` or `hook` is escaped `\|`** — both are free text and
+the same rule governs both.
+
+**Fields**
+
+- `path` — repo-relative. The unique key.
+- `status` — `live`, `done`, or `superseded-by <path>`. A `superseded-by` target that is itself
+  superseded is followed **one hop only** when reporting; chains are never resolved transitively.
+  `done` means the document's subject is finished and it is now history — a shipped plan, a closed
+  spike — worth keeping, not worth resurfacing. It is set **only by hand**, from the browse
+  conversation's mark-done action; nothing sets it automatically, because nothing can tell from the
+  filesystem that a document's work is over.
+- `keywords` — comma-separated, written by whoever registered the document.
+- `hook` — one line, **≤80 characters**. Never content.
+- `checked` — a date, or empty. Set when a zero-inbound **`live`** document is confirmed still live.
+  Meaningless on a `done` or `superseded-by` row (both are already out of the bare view) and left
+  empty there.
+
+`superseded-by` targets a document path, never a directory. Superseding a whole directory is
+recorded one line per document.
+
+**Every date this feature writes is obtained by running `date +%Y-%m-%d`, never recalled** — the
+same discipline `product-advisor` applies to `current_date`.
+
+### The `## Declined` block
+
+A second, smaller block at the foot of the same file holds offers the user declined. These are
+explicitly *not* indexed documents — no keywords, hook or status, only a path, the **kind** of
+offer declined, a decline date, and (for the one kind whose file still exists) a fingerprint.
+
+```markdown
+## Declined
+
+| path | kind | declined | fingerprint |
+|---|---|---|---|
+| docs/README.opencode.md | unindexed | 2026-07-27 | 9f1e7c2ab3d84f60c5a1e0d7b28f4c6390ae51d2 |
+| docs/plans/2025-09-01-removed-plan.md | missing | 2026-07-27 | |
+| docs/plans/2025-11-22-opencode-support-design.md | dangling-target | 2026-07-27 | |
+```
+
+`kind` is exactly one of `unindexed`, `missing`, `dangling-target` — one per reconcile offer.
+
+**Only `unindexed` carries a fingerprint**, because it is the only kind whose path names a file
+that exists. The other two are declines *about a path that is gone*, and a deleted file cannot be
+hashed. For those two the fingerprint cell is empty and the decline holds **until the path
+reappears**.
+
+A path may appear in the index **or** in `## Declined` under kind `unindexed`, never both; indexing
+a declined path removes its `unindexed` row. The other two kinds are declines about rows already in
+the index and coexist with them.
+
+**Parse boundary — get this right or the command warns on every invocation.** The index table's
+parse **terminates at the first `##` heading**. Rows below `## Declined` are parsed under the
+declined schema (4 columns), never under the index schema (5 columns). Without this an ordinary
+declined row reads as a malformed index line and warns every single time.
+
+## What is indexable
+
+Every `.md` under `docs/`, minus exactly three exclusions:
+
+1. `*.context.md` — derived by the burndown pass;
+2. `docs/superpowers/product-backlog.md` — the other noun, not a document;
+3. `docs/superpowers/doc-index.md` — itself.
+
+**Not configurable.** Documents outside `docs/` (root `README.md`, `CLAUDE.md`) are out of scope.
+
+## Inbound reference count
+
+Computed at read time, **never stored** — a stored count goes stale on every edit of any document;
+a computed one cannot. This is why there is no `inbound` column. It is the sole ordering key of the
+bare view's document section, so it is pinned exactly, in four parts:
+
+1. **What is matched** — the **repo-relative path** as it appears in the `path` column, as a literal
+   substring. Never the bare filename: filenames repeat across `plans/` and `specs/`, and a
+   bare-filename match would credit the wrong document.
+2. **Self-references do not count.** A document naming its own path is not an inbound reference.
+3. **Every `.md` under `docs/` is a source** — including files excluded from the index — with
+   **exactly one exception, `docs/superpowers/doc-index.md` itself**. A `*.context.md` citing a
+   spec, or `product-backlog.md` citing one in a `resolution:` line, is a real inbound reference.
+   The exclusion list governs what is *indexed*, not what can *refer*. The index is the one file
+   that cannot refer, because it is a **registry, not a reference**: every indexed path appears
+   verbatim in its own `path` column, so counting it as a source would give every document an
+   inbound count of at least 1 and permanently empty the orphan block.
+4. **Distinct source files, not occurrences.** A plan citing one spec eleven times is one inbound
+   reference. `grep -roh` returns occurrences and is the wrong tool.
+
+Per indexed path:
+
+```bash
+grep -rl --include='*.md' -F -- "<path>" docs/ \
+  | grep -vxF -- "<path>" \
+  | grep -vxF docs/superpowers/doc-index.md \
+  | wc -l
+```
+
+`-l` gives distinct files; `-F` on the first grep keeps the path's dots literal; the two `grep -vxF`
+filters drop the self-match and the registry and are themselves `-F` (fixed-string) and `-x`
+(whole-line), so the path is never read as a regex — a plain `grep -v "^<path>$"` would treat its
+dots as wildcards.
+
+**Known limitation, and it is measured rather than hypothetical.** Literal-substring counting is
+inflated by meta-documents: a document whose job is to *discuss* other documents credits every path
+it cites. Across three drafts of the design spec the count read 20, then 12, then 8, purely because
+each draft enumerated more paths. **Naming an orphan destroys its orphan status.** So inbound count
+is a **heuristic prompt to look, not proof of abandonment** — which is exactly why the `checked`
+action exists: the user, not the count, decides whether a document is still live.
