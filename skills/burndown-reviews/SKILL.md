@@ -21,18 +21,25 @@ Run a bounded multi-model subagent review loop on an artifact (spec, plan, or wo
 - `burndown_intent` — `skip` | `force` | `unset`, supplied by the invoking parent. `unset` is the
   conservative default for ambiguous user intent; it is **not** a skip.
 - `resolved_config` — the run-level configuration value resolved once by the top-level skill and
-  passed in. This skill **never resolves for itself**: if `resolved_config` is absent, fail loudly
-  naming the parent that should have passed it, and dispatch nothing. A local re-resolution would
-  reintroduce the second resolution point this rule exists to remove.
+  passed in. **You MUST NEVER resolve config yourself.** If `resolved_config` is absent: stop, name
+  the parent skill that should have passed it, and do NOT enter round 1. **Do NOT read
+  `config/spandapowers.md` yourself to recover** — that file is right there, and reading it is
+  exactly the helpful instinct this rule exists to stop. A second resolution point is the defect;
+  a halted run is the correct outcome.
 - `stage` — `spec` | `plan` | `impl`
 
 ## Configuration
 
-This skill owns five config keys, all read from `resolved_config` at loop start:
-`reviewer-a`, `reviewer-b`, `fixer`, `burndown.rounds`, and `burndown.stages`.
+This skill reads five config keys from `resolved_config` **at loop start, before the stage gate**:
+`reviewer-a`, `reviewer-b` and `fixer` (from the config's `## models` table), and
+`burndown.rounds` and `burndown.stages` (from `## limits`).
 
-They are never read from a file here and never defaulted inline. See
-`config/spandapowers.md` for the layers and precedence.
+It owns them **for the burndown pass**; `reviewer-a` / `reviewer-b` are also read by other
+skills at their own escalation-panel dispatches, so ownership here is not exclusive.
+
+They are never read from a file here and never defaulted inline — see the `resolved_config`
+input rule above, which forbids the recovery path. `config/spandapowers.md` documents the layers
+and precedence for a *human*; it is not this skill's input.
 
 ## Spec
 
@@ -40,11 +47,19 @@ Authoritative behavior is defined in `docs/superpowers/specs/2026-05-04-burndown
 
 Model names, the round cap, and stage gating in the 2026-05-04 spec predate the 2026-07-26
 configuration surface (see `docs/superpowers/specs/2026-07-26-configurable-models-and-limits-design.md`);
-this skill file is authoritative over that spec for **all three** — model selection (reviewer
-roles, fixer role, any model-override behavior), **round count** (`burndown.rounds` replaces its
-7-round pseudocode), and **stage gating** (which that spec does not contemplate) — including
-where its pseudocode, its dispatch table, and its user-voice fixer-override feature say
-otherwise.
+this skill file is authoritative over **the 2026-05-04 spec** for **all three** — model selection
+(reviewer roles, fixer role, any model-override behavior), **round count** (`burndown.rounds`
+replaces its 7-round pseudocode), and **stage gating** (which that spec does not contemplate) —
+including where its pseudocode, its dispatch table, its user-voice fixer-override feature, **and
+its § Non-goals** say otherwise. That § Non-goals entry is the broadest conflict and the one most
+likely to mislead: it rejects "configuration files, env vars, or `settings.json` keys" outright,
+declaring tuning to be by user voice only. It is superseded. Configuration is now the mechanism;
+user voice still overrides it per run, in both directions.
+
+(Historical note, temporary: the 2026-05-04 pseudocode's `final_opus` denotes the **first**
+reviewer, while this file's `final_opus` at the round-8 merge is the **second** — a same-name
+collision documented in `docs/superpowers/specs/2026-06-10-fable-model-swap-design.md`. Delete
+this note when the merge variables are renamed to `final_reviewer_a` / `final_reviewer_b`.)
 
 ## Loop execution
 
@@ -112,7 +127,7 @@ Listen for these intents:
 
 - **"Run more rounds"** — after a hard-escalate. The user specifies a number; restart the inner loop fresh (`deferred_findings = []`, `abort_error = None`, trackers reset) for that many rounds, with sequential numbering (round 9, 10, ...). After exhaustion, run another inventory pass with the actual round number.
 
-The "skip burndown" intent is handled by the parent skill, not here — by the time this skill is invoked, the parent has already decided.
+The parent skill detects the user's *intent* and passes it as `burndown_intent`; **this skill owns the gate.** A `skip` value does arrive here, and resolving it — together with `burndown.stages` — is this skill's job, not the parent's.
 
 ## Trajectory report
 
