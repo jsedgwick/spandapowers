@@ -113,9 +113,9 @@ digraph process {
 
 ## Model Selection
 
-All SDD subagents run **Fable** — the implementer, the spec-compliance reviewer, the code-quality reviewer, and the final reviewer. There is no cheaper/faster tier and no per-task model selection.
+SDD subagents take their model from config roles, resolved once at run start (see the run-start resolution Pre-flight step): the implementer dispatches on the `implementer` role; the spec-compliance reviewer, the code-quality reviewer and the **routine** final whole-implementation reviewer all dispatch on `task-reviewer`. There is **no per-task model selection** — the role is fixed per dispatch kind, and only the role's configured model varies.
 
-When a leaf is genuinely complex, the lever is not a bigger model (there isn't one) — it is escalating that leaf to a dynamic Workflow. See spandapowers:escalating-to-workflows.
+When a leaf is genuinely complex, the lever is not a bigger model — it is escalating that leaf to a dynamic Workflow. See spandapowers:escalating-to-workflows.
 
 ## Handling Implementer Status
 
@@ -128,8 +128,8 @@ Implementer subagents report one of four statuses. Handle each appropriately:
 **NEEDS_CONTEXT:** The implementer needs information that wasn't provided. Provide the missing context and re-dispatch.
 
 **BLOCKED:** The implementer cannot complete the task. Assess the blocker:
-1. If it's a context problem, provide more context and re-dispatch (still Fable)
-2. If the task requires more reasoning, escalate the **same leaf** to a dynamic Workflow — there is no more capable model than Fable, so the lever is multi-agent decomposition. See spandapowers:escalating-to-workflows.
+1. If it's a context problem, provide more context and re-dispatch (same model)
+2. If the task requires more reasoning, escalate the **same leaf** to a dynamic Workflow — the lever is not swapping in a bigger model, it is multi-agent decomposition. See spandapowers:escalating-to-workflows. **If `workflow_escalation` is `disabled`, this case has no Workflow branch: escalate to the human instead** (case 4's remedy). This is the one genuinely new fallback the escalation switch introduces — every other site already documents a non-Workflow path.
 3. If the task is too large, break it into smaller pieces (a pipeline-shaped Workflow over the pieces is also an option — see spandapowers:escalating-to-workflows)
 4. If the plan itself is wrong, escalate to the human
 
@@ -282,7 +282,9 @@ Done!
 
 ## Final Review Escalation
 
-The final whole-implementation code review (dispatched once after all per-task loops) is the highest-blast-radius review point in SDD. It is a Family II review leaf: escalate it to a dynamic Workflow on a large whole-branch diff (orchestrator complexity judgment) or a reviewer low-confidence / can't-reconcile signal — not a `BLOCKED` return, and not by default. On escalation: a multi-model panel (**Fable + Opus** — review-diversity carve-out) plus a loop-until-dry enumeration sweep over the whole-branch diff → judge → one consolidated Strengths / Issues / Assessment report (the single-agent shape). See spandapowers:escalating-to-workflows.
+The final whole-implementation code review (dispatched once after all per-task loops) is the highest-blast-radius review point in SDD. It is a Family II review leaf: escalate it to a dynamic Workflow on a large whole-branch diff (orchestrator complexity judgment) or a reviewer low-confidence / can't-reconcile signal — not a `BLOCKED` return, and not by default. On escalation: a multi-model panel (the **`reviewer-a` + `reviewer-b`** roles — review-diversity carve-out, resolved by this skill from `resolved_config` at panel dispatch) plus a loop-until-dry enumeration sweep over the whole-branch diff → judge → one consolidated Strengths / Issues / Assessment report (the single-agent shape). See spandapowers:escalating-to-workflows.
+
+The final whole-implementation review is **one dispatch with one role**: normally a single `task-reviewer` dispatch; only when *escalated* does it become a `reviewer-a` + `reviewer-b` pair, and then it is no longer a `task-reviewer` dispatch.
 
 ## Burndown Review Pass
 
