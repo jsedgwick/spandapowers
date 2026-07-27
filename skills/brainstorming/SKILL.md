@@ -70,6 +70,32 @@ This check is INDEPENDENT of `advisor_intent` — it is user-invited follow-thro
 
 11. **Transition to implementation** — invoke writing-plans skill to create implementation plan. When invoking `writing-plans`, mark the invocation as a **downstream pipeline transition** (suppression signal (a), passed as an invocation parameter) so writing-plans' run-start `promoted-now` launch check is suppressed — per the self-actuating-backlog spec § "When the launch check runs (top-level detection)".
 
+**Run-close spend report.** At the end of the run — after the user-review gate resolves, and before
+the terminal transition to writing-plans (which begins its own run) — emit:
+
+1. **By pass/stage** — dispatch count, wall-clock and tokens for each pass (burndown, advisor,
+   SDD implementation, research spike) and stage. Take the figures from each dispatch's usage
+   block (`subagent_tokens`, `duration_ms`).
+2. **Per-role table for the roles this skill dispatched** — `implementer`, `task-reviewer`,
+   `advisor`, `research-delegate`. The burndown's own three roles are **not** repeated here:
+   they appear as a single burndown pass total pointing at the trajectory report's per-role
+   table. The two tables partition the seven roles; no figure appears on both.
+3. **Rounds actually run versus the configured cap** — e.g. "burndown converged at round 3 of 7
+   (saved 12 dispatches)". Early convergence is the single largest saving available and is
+   otherwise invisible.
+4. **Which passes were skipped and why** — distinguishing **intent-skipped** ("skip the burndown"
+   this run) from **config-skipped** (the stage is not in `*.stages`). Different user actions
+   with different fixes: one recurs by default, the other was a one-off.
+
+**Never estimate.** No currency figure is reported — the usage block returns one undifferentiated
+token total with no model attached, so cost can only be derived, not measured. If a cost figure
+is ever shown it must be **visibly labelled an estimate**. If a build stops returning the usage
+block, say token figures are unavailable rather than silently omitting them.
+
+**No cross-run persistence.** Each run reports its own spend and nothing more; a feature cycle is
+three separate runs. The cycle-level figure is available from `/spandapowers-config`, which
+predicts it before the cycle starts.
+
 ## Process Flow
 
 ```dot

@@ -186,6 +186,18 @@ enters directly at this two-pass sweep, then self-commits. All sweep rules
 deep-pass/digest is skipped. A full standalone run still ends with the sweep as
 before.
 
+### Run-close spend report — `stage=standalone` only
+
+**Run-close spend report — `stage=standalone` only.** A standalone advisor run is real spend and
+must report it: dispatch count, wall-clock and tokens by role and by pass. The three
+checkpoint-driven stages report through their parent instead and add nothing here.
+
+Emit it after the sweep and its self-commit, as the last thing the standalone run does. Take the
+figures from each dispatch's usage block (`subagent_tokens`, `duration_ms`). No currency figure is
+reported; if a cost figure is ever shown it must be **visibly labelled an estimate**. If a build
+stops returning the usage block, say token figures are unavailable rather than silently omitting
+them.
+
 ## Parent commit ownership
 
 The skill writes the backlog and, except at standalone, never commits — a parent owns the commit. Every stage has a named committer:

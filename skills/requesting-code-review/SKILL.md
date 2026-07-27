@@ -60,6 +60,18 @@ Fill `{REVIEWER_A_MODEL}` and `{REVIEWER_B_MODEL}` from the `reviewer-a` and `re
 - Note Minor issues for later
 - Push back if reviewer is wrong (with reasoning)
 
+## Run-Close Spend Report
+
+**Run-close spend report.** Emit dispatch count, wall-clock and tokens **by role and by pass
+only**. This skill runs no burndown and no advisor, so it holds no `burndown_intent`, no
+`advisor_intent` and no round cap: the rounds-versus-cap line and the skip accounting are
+**omitted, not emitted empty**.
+
+Take the figures from each dispatch's usage block (`subagent_tokens`, `duration_ms`). No currency
+figure is reported; if a cost figure is ever shown it must be **visibly labelled an estimate**. If
+a build stops returning the usage block, say token figures are unavailable rather than silently
+omitting them.
+
 ## Example
 
 ```
