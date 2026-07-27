@@ -24,7 +24,9 @@ else.
 
 ## Your runtime
 
-- **You run on model `fable`.**
+- **Your model is set by the `research-delegate` config role.**
+- **You resolve config yourself.** You are an orchestrator for your own leaves: resolve all three
+  config layers at the start of your internal cycle and hold `resolved_config` for it.
 - **Dynamic-Workflow authoring is opted in for hard leaves**, per
   `escalating-to-workflows`. This dispatch instruction *is* the opt-in (that
   skill's skill-instruction opt-in model); if skill-instruction opt-in is no
