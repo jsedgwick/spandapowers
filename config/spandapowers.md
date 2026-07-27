@@ -1,8 +1,11 @@
 # Spandapowers configuration
 
 Operational policy for the spandapowers plugin: which model each dispatch role uses, and how
-much review work runs. Edit this file to change the shipped defaults, or — better — override
-it from one of the two optional layers below, which are read live and survive plugin upgrades.
+much review work runs. You can edit this file to change the shipped defaults — but an edit here
+takes effect **only after a version bump refreshes the installed plugin snapshot**, so until then
+`/spandapowers-config` and every run keep reporting the old value. Prefer overriding from one of
+the two optional layers below: they are read live, take effect on the next run, and survive plugin
+upgrades.
 
 **Config controls how much work runs, never how the work is judged.** Judgment thresholds,
 retry counts and merge rules are deliberately not configurable.
@@ -81,7 +84,7 @@ changes, and may omit either section entirely.
 |---|---|---|---|
 | 1 | **user** | `~/.claude/spandapowers.md` | optional, personal, not checked in, Claude Code only |
 | 2 | **project** | `<repo>/.spandapowers/config.md` | optional, checked into your repo, works on every harness |
-| 3 | **shipped** | `<plugin-root>/config/spandapowers.md` | this file |
+| 3 | **shipped** | `<plugin-root>/config/spandapowers.md` | this file; **edits take effect only after a version bump refreshes the installed plugin snapshot** — the two layers above are read live |
 
 **Precedence is `user > project > shipped` — your personal file wins.**
 
@@ -119,4 +122,6 @@ On harnesses without slash commands, ask in plain language — "show me my confi
 settings am I running" — for the same result.
 
 Every run also closes with a **spend report** attributing dispatch count, wall-clock and tokens
-by role and by pass, so you can see which knob is worth turning.
+by role and by pass (dispatch count, wall-clock and tokens — **no dollar estimate is computed**;
+the usage block carries no model attribution, so a cost figure could only be guessed), so you can
+see which knob is worth turning.

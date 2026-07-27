@@ -23,7 +23,7 @@ You MUST create a task for each of these items and complete them in order:
 
 **Run-start config resolution (precondition).** This skill is the top-level entry for its stage, so it owns *resolution*. Before any dispatch:
 
-   a. Resolve both config sections across all three layers in precedence order **user > project > shipped** — `~/.claude/spandapowers.md`, then `<repo>/.spandapowers/config.md`, then `<plugin-root>/config/spandapowers.md`. Locate `<plugin-root>` as the **grandparent of this skill's own base directory**, which the harness states at invocation — there is no environment variable to read for it, and a guessed path is not an acceptable substitute (mechanism confirmed in `docs/superpowers/plans/2026-07-27-environment-findings.md`). Fallback is per row. If the **shipped** file is missing or unreadable, fail loudly naming the expected path and dispatch nothing. **A row that is present but unparseable in the *shipped* file is equally fatal — fail loudly naming the key and the file, and dispatch nothing.** It is not a fallback: there is no layer beneath it to fall back to.
+   a. Resolve both config sections across all three layers in precedence order **user > project > shipped** — `~/.claude/spandapowers.md`, then `<repo>/.spandapowers/config.md`, then `<plugin-root>/config/spandapowers.md`. Locate `<plugin-root>` in this order: **(a)** the **grandparent of this skill's own base directory**, when the harness states that directory at invocation (the Claude Code mechanism, confirmed in `docs/superpowers/plans/2026-07-27-environment-findings.md`); **(b)** when the harness states no base directory, locate `config/spandapowers.md` **relative to this skill file's own location as loaded** — it sits two directories above the skill's own directory — because this plugin ships to harnesses that do not announce one, and config is a hard dependency on all of them; **(c)** only when both fail, apply the failure rule that follows. There is no environment variable to read for it, and a **guessed absolute path** is never an acceptable substitute — (b) is a relative resolution from a known anchor, not a guess. Fallback is per row. If the **shipped** file cannot be read by either (a) or (b), fail loudly naming the expected path and dispatch nothing. **A row that is present but unparseable in the *shipped* file is equally fatal — fail loudly naming the key and the file, and dispatch nothing.** It is not a fallback: there is no layer beneath it to fall back to.
    b. **Warn on every fallback, in the optional layers.** A row that is present but unparseable in the user or project file emits one line naming the key and its originating file — `<file>: <key> = "<value>" is unparseable, falling back` — and then falls back to the next layer. A *missing* row does **not** warn: absence from a partial file is normal. This is the same warning `/spandapowers-config` replays, and its text must match that command's.
    c. Hold the result as `resolved_config` for the whole run. Nothing re-reads the files mid-run.
    d. **Compare the resolved `reviewer-a` and `reviewer-b`. If they are equal, emit one warning:** `reviewer-a and reviewer-b both resolve to <model> — cross-model review diversity is disabled. Proceeding as configured.` This step is the **only** site that check lives at.
@@ -68,33 +68,37 @@ This check is INDEPENDENT of `advisor_intent` — it is user-invited follow-thro
 
     **Promotion close-out + resume offer (promoted launches only).** This spec's convergence (spec written, committed, and gate-approved) is also the close-out hook for a promoted launch — no new pause is added. **Context-file existence guard:** the context file is normally created by the burndown pass (step 8), which is skipped when `burndown_intent == skip` **or when the burndown was skipped by config** — so when this run carries `Promoted-from:` or a `deferred-request` and the context file does not exist, first create `<artifact_basename>.context.md` minimally to hold those lines, before convergence; otherwise the close-out flip and resume offer silently never fire. Then: if this run carries `Promoted-from: PB-NNNN`, flip that backlog entry `open → done` with `resolution: promoted → spec at <path>` (fold it into the backlog commit above). If a `deferred-request:` line was captured, at this same hook offer: "Resume what you originally started: '<deferred request>'?" — on yes, re-invoke the captured skill (which may be `brainstorming`, `writing-plans`, or `subagent-driven-development`) with the captured topic as the next top-level cycle, **passing the one-shot `resume-skip` marker** on the re-invocation so the resumed run skips its own run-start launch check once (all three skills honor the marker; spec § "Resuming the deferred request"); on no, drop the line.
 
-11. **Transition to implementation** — invoke writing-plans skill to create implementation plan. When invoking `writing-plans`, mark the invocation as a **downstream pipeline transition** (suppression signal (a), passed as an invocation parameter) so writing-plans' run-start `promoted-now` launch check is suppressed — per the self-actuating-backlog spec § "When the launch check runs (top-level detection)".
+11. **Run-close spend report** — emit it here, after the user-review gate resolves and **before**
+    the terminal transition below, which begins its own run. This is a checklist item like any
+    other: complete it before item 12, or the report is never emitted at all. Emit:
 
-**Run-close spend report.** At the end of the run — after the user-review gate resolves, and before
-the terminal transition to writing-plans (which begins its own run) — emit:
+    a. **By pass/stage** — dispatch count, wall-clock and tokens for each pass this run actually
+       ran (burndown, advisor, research spike) and stage. Take the figures from each dispatch's
+       usage block (`subagent_tokens`, `duration_ms`).
+    b. **Per-role table for the roles this skill dispatched** — `advisor` and `research-delegate`,
+       and only those: brainstorming dispatches no `implementer` and no `task-reviewer`, so those
+       rows have no source here and are **omitted, not emitted empty**. The burndown's own three
+       roles are **not** repeated either: they appear as a single burndown pass total pointing at
+       the trajectory report's per-role table. Between them the two tables cover every role this
+       run dispatched; no figure appears on both.
+    c. **Rounds actually run versus the configured cap** — e.g. "burndown converged at round 3 of
+       7 (saved 12 dispatches)". Early convergence is the single largest saving available and is
+       otherwise invisible.
+    d. **Which passes were skipped and why** — distinguishing **intent-skipped** ("skip the
+       burndown" this run) from **config-skipped** (the stage is not in `*.stages`). Different
+       user actions with different fixes: one recurs by default, the other was a one-off.
 
-1. **By pass/stage** — dispatch count, wall-clock and tokens for each pass (burndown, advisor,
-   SDD implementation, research spike) and stage. Take the figures from each dispatch's usage
-   block (`subagent_tokens`, `duration_ms`).
-2. **Per-role table for the roles this skill dispatched** — `implementer`, `task-reviewer`,
-   `advisor`, `research-delegate`. The burndown's own three roles are **not** repeated here:
-   they appear as a single burndown pass total pointing at the trajectory report's per-role
-   table. The two tables partition the seven roles; no figure appears on both.
-3. **Rounds actually run versus the configured cap** — e.g. "burndown converged at round 3 of 7
-   (saved 12 dispatches)". Early convergence is the single largest saving available and is
-   otherwise invisible.
-4. **Which passes were skipped and why** — distinguishing **intent-skipped** ("skip the burndown"
-   this run) from **config-skipped** (the stage is not in `*.stages`). Different user actions
-   with different fixes: one recurs by default, the other was a one-off.
+    **Never estimate.** No currency figure is reported — the usage block returns one
+    undifferentiated token total with no model attached, so cost can only be derived, not
+    measured. If a cost figure is ever shown it must be **visibly labelled an estimate**. If a
+    build stops returning the usage block, say token figures are unavailable rather than silently
+    omitting them.
 
-**Never estimate.** No currency figure is reported — the usage block returns one undifferentiated
-token total with no model attached, so cost can only be derived, not measured. If a cost figure
-is ever shown it must be **visibly labelled an estimate**. If a build stops returning the usage
-block, say token figures are unavailable rather than silently omitting them.
+    **No cross-run persistence.** Each run reports its own spend and nothing more; a feature cycle
+    is three separate runs. The cycle-level figure is available from `/spandapowers-config`, which
+    predicts it before the cycle starts.
 
-**No cross-run persistence.** Each run reports its own spend and nothing more; a feature cycle is
-three separate runs. The cycle-level figure is available from `/spandapowers-config`, which
-predicts it before the cycle starts.
+12. **Transition to implementation** — invoke writing-plans skill to create implementation plan. When invoking `writing-plans`, mark the invocation as a **downstream pipeline transition** (suppression signal (a), passed as an invocation parameter) so writing-plans' run-start `promoted-now` launch check is suppressed — per the self-actuating-backlog spec § "When the launch check runs (top-level detection)".
 
 ## Process Flow
 
@@ -113,6 +117,7 @@ digraph brainstorming {
     "Burndown review pass" [shape=box];
     "Product advisory pass" [shape=box];
     "User reviews spec?" [shape=diamond];
+    "Run-close spend report" [shape=box];
     "Invoke writing-plans skill" [shape=doublecircle];
 
     "Explore project context" -> "Visual questions ahead?";
@@ -131,7 +136,8 @@ digraph brainstorming {
     "Burndown review pass" -> "Product advisory pass";
     "Product advisory pass" -> "User reviews spec?";
     "User reviews spec?" -> "Write design doc" [label="changes requested"];
-    "User reviews spec?" -> "Invoke writing-plans skill" [label="approved"];
+    "User reviews spec?" -> "Run-close spend report" [label="approved"];
+    "Run-close spend report" -> "Invoke writing-plans skill";
 }
 ```
 

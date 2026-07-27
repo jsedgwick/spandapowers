@@ -9,9 +9,13 @@ Dispatch spandapowers:code-reviewer subagent to catch issues before they cascade
 
 **Core principle:** Review early, review often.
 
-**Run-start config resolution (precondition) — only when this is a top-level entry.** A **direct** code-review request owns *resolution*. **If a parent already resolved and passed `resolved_config` — the common case when SDD invokes this after each task — consume that value and do NOT run this block.** Re-resolving there would create the second resolution point this design exists to remove, and would fire a duplicate run-close spend report. Otherwise, before any dispatch:
+**Run-start config resolution (precondition) — only when this is a top-level entry.** A **direct** code-review request is the common case, and it owns *resolution*. **If a parent already resolved and passed `resolved_config`, consume that value and do NOT run this block.** Re-resolving there would create the second resolution point this design exists to remove, and would fire a duplicate run-close spend report.
 
-1. Resolve both config sections across all three layers in precedence order **user > project > shipped** — `~/.claude/spandapowers.md`, then `<repo>/.spandapowers/config.md`, then `<plugin-root>/config/spandapowers.md`. Locate `<plugin-root>` as the **grandparent of this skill's own base directory**, which the harness states at invocation — there is no environment variable to read for it, and a guessed path is not an acceptable substitute (mechanism confirmed in `docs/superpowers/plans/2026-07-27-environment-findings.md`). Fallback is per row. If the **shipped** file is missing or unreadable, fail loudly naming the expected path and dispatch nothing. **A row that is present but unparseable in the *shipped* file is equally fatal — fail loudly naming the key and the file, and dispatch nothing.** It is not a fallback: there is no layer beneath it to fall back to.
+**SDD is not such a parent.** `subagent-driven-development` does **not** invoke this skill per task — it dispatches its own spec-compliance and code-quality reviewers directly from `subagent-driven-development/spec-reviewer-prompt.md` and `code-quality-reviewer-prompt.md` on the `task-reviewer` role, and passes them no `resolved_config` (they consume no config key). The parent-passed branch is for any other parent that does invoke this skill.
+
+Otherwise, before any dispatch:
+
+1. Resolve both config sections across all three layers in precedence order **user > project > shipped** — `~/.claude/spandapowers.md`, then `<repo>/.spandapowers/config.md`, then `<plugin-root>/config/spandapowers.md`. Locate `<plugin-root>` in this order: **(a)** the **grandparent of this skill's own base directory**, when the harness states that directory at invocation (the Claude Code mechanism, confirmed in `docs/superpowers/plans/2026-07-27-environment-findings.md`); **(b)** when the harness states no base directory, locate `config/spandapowers.md` **relative to this skill file's own location as loaded** — it sits two directories above the skill's own directory — because this plugin ships to harnesses that do not announce one, and config is a hard dependency on all of them; **(c)** only when both fail, apply the failure rule that follows. There is no environment variable to read for it, and a **guessed absolute path** is never an acceptable substitute — (b) is a relative resolution from a known anchor, not a guess. Fallback is per row. If the **shipped** file cannot be read by either (a) or (b), fail loudly naming the expected path and dispatch nothing. **A row that is present but unparseable in the *shipped* file is equally fatal — fail loudly naming the key and the file, and dispatch nothing.** It is not a fallback: there is no layer beneath it to fall back to.
 2. **Warn on every fallback, in the optional layers.** A row that is present but unparseable in the user or project file emits one line naming the key and its originating file — `<file>: <key> = "<value>" is unparseable, falling back` — and then falls back to the next layer. A *missing* row does **not** warn: absence from a partial file is normal. This is the same warning `/spandapowers-config` replays, and its text must match that command's.
 3. Hold the result as `resolved_config` for the whole run. Nothing re-reads the files mid-run.
 4. **Compare the resolved `reviewer-a` and `reviewer-b`. If they are equal, emit one warning:** `reviewer-a and reviewer-b both resolve to <model> — cross-model review diversity is disabled. Proceeding as configured.` This step is the **only** site that check lives at.
@@ -60,10 +64,15 @@ Fill `{REVIEWER_A_MODEL}` and `{REVIEWER_B_MODEL}` from the `reviewer-a` and `re
 - Note Minor issues for later
 - Push back if reviewer is wrong (with reasoning)
 
-## Run-Close Spend Report
+## Run-Close Spend Report — direct top-level invocation only
 
-**Run-close spend report.** Emit dispatch count, wall-clock and tokens **by role and by pass
-only**. This skill runs no burndown and no advisor, so it holds no `burndown_intent`, no
+**Run-close spend report — only when this skill was the top-level entry**, i.e. it ran the
+resolution precondition above. **When a parent passed `resolved_config`, emit nothing here:** the
+parent's own run-close report already covers this dispatch, and a second report would double-count
+it. Skip this whole section in that case.
+
+On a direct invocation, emit dispatch count, wall-clock and tokens **by role and by pass only**.
+This skill runs no burndown and no advisor, so it holds no `burndown_intent`, no
 `advisor_intent` and no round cap: the rounds-versus-cap line and the skip accounting are
 **omitted, not emitted empty**.
 
@@ -106,6 +115,7 @@ You: [Fix progress indicators]
 - Review after EACH task
 - Catch issues before they compound
 - Fix before moving to next task
+- SDD implements this itself, from its own `spec-reviewer-prompt.md` / `code-quality-reviewer-prompt.md` on the `task-reviewer` role — it does **not** invoke this skill per task, so no per-task run-close spend report is emitted here
 
 **Executing Plans:**
 - Review after each batch (3 tasks)

@@ -29,9 +29,14 @@ else.
   dispatch in your internal cycle, resolve both config sections across all three layers **in
   precedence order `user > project > shipped`** — `~/.claude/spandapowers.md`, then
   `<repo>/.spandapowers/config.md`, then `<plugin-root>/config/spandapowers.md`. Locate
-  `<plugin-root>` as the **grandparent of a spandapowers skill's base directory**, which the
-  harness states at invocation; there is no environment variable to read for it, and a guessed
-  path is not an acceptable substitute.
+  `<plugin-root>` in this order: **(a)** the **grandparent of a spandapowers skill's base
+  directory**, when the harness states that directory at invocation (the Claude Code mechanism);
+  **(b)** when the harness states no base directory, locate `config/spandapowers.md` **relative to
+  a loaded spandapowers skill file's own location** — it sits two directories above that skill's
+  own directory — because this plugin ships to harnesses that do not announce one, and config is a
+  hard dependency on all of them; **(c)** only when both fail, apply the failure rule below. There
+  is no environment variable to read for it, and a **guessed absolute path** is never an acceptable
+  substitute — (b) is a relative resolution from a known anchor, not a guess.
   **The precedence order is deliberately the inverse of git-config's** — the personal file wins,
   because it is a spend ceiling a repo must not be able to raise. Do not "correct" it to
   project-wins.
@@ -39,8 +44,10 @@ else.
   one line naming the key and its file, then falls back. If the **shipped** file is missing or
   unreadable — or carries an unparseable row — **fail loudly naming the expected path and
   dispatch nothing**; there is no layer beneath it. Hold the result as `resolved_config` for your
-  whole internal cycle and pass it to every skill you invoke that consumes a config key
-  (`writing-plans`, `subagent-driven-development`, and both internal `burndown-reviews` passes).
+  whole internal cycle and use it for **your own direct dispatches**. Do **not** try to hand it
+  onward: `writing-plans` and `subagent-driven-development` declare no `resolved_config` input —
+  each is a top-level entry that **self-resolves** when you invoke it, and each forwards to its
+  own `burndown-reviews` pass. You never invoke `burndown-reviews` yourself; your children do.
 - **Dynamic-Workflow authoring is opted in for hard leaves**, per
   `escalating-to-workflows`. This dispatch instruction *is* the opt-in (that
   skill's skill-instruction opt-in model); if skill-instruction opt-in is no

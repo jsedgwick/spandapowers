@@ -58,8 +58,15 @@ limits
   `reviewer-a and reviewer-b both resolve to <model> — cross-model review diversity is disabled. Proceeding as configured.`
   This string is **character-for-character the one the run-start resolution blocks emit**; a
   paraphrase here defeats the point of replaying it;
-- a `*.stages` cell that is empty and will therefore **fall back rather than disable**, which is
-  the single most costly misconfiguration available.
+- an **empty `*.stages` cell**, which is not a separate warning class — it is the unparseable-row
+  warning above with an empty value, in the same form:
+  `~/.claude/spandapowers.md: advisor.stages = "" is unparseable, falling back`.
+
+**Why the empty cell is worth calling out** (advisory prose, not part of the replay): an empty
+`*.stages` cell **falls back rather than disables**, which is the single most costly
+misconfiguration available — the user meant "run nothing" and got the next layer's stage list
+instead. To disable a pass, write the literal `none`, never a blank cell. Say so alongside the
+warning when the merged table shows one; do not report the pass as disabled.
 
 **Print the derived consequence.** Compute and state the dispatch count the current settings
 imply:

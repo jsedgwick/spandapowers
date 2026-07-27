@@ -20,7 +20,7 @@ Assume they are a skilled developer, but know almost nothing about our toolset o
 
 **Run-start config resolution (precondition).** This skill is the top-level entry for its stage, so it owns *resolution*. Before any dispatch:
 
-1. Resolve both config sections across all three layers in precedence order **user > project > shipped** — `~/.claude/spandapowers.md`, then `<repo>/.spandapowers/config.md`, then `<plugin-root>/config/spandapowers.md`. Locate `<plugin-root>` as the **grandparent of this skill's own base directory**, which the harness states at invocation — there is no environment variable to read for it, and a guessed path is not an acceptable substitute (mechanism confirmed in `docs/superpowers/plans/2026-07-27-environment-findings.md`). Fallback is per row. If the **shipped** file is missing or unreadable, fail loudly naming the expected path and dispatch nothing. **A row that is present but unparseable in the *shipped* file is equally fatal — fail loudly naming the key and the file, and dispatch nothing.** It is not a fallback: there is no layer beneath it to fall back to.
+1. Resolve both config sections across all three layers in precedence order **user > project > shipped** — `~/.claude/spandapowers.md`, then `<repo>/.spandapowers/config.md`, then `<plugin-root>/config/spandapowers.md`. Locate `<plugin-root>` in this order: **(a)** the **grandparent of this skill's own base directory**, when the harness states that directory at invocation (the Claude Code mechanism, confirmed in `docs/superpowers/plans/2026-07-27-environment-findings.md`); **(b)** when the harness states no base directory, locate `config/spandapowers.md` **relative to this skill file's own location as loaded** — it sits two directories above the skill's own directory — because this plugin ships to harnesses that do not announce one, and config is a hard dependency on all of them; **(c)** only when both fail, apply the failure rule that follows. There is no environment variable to read for it, and a **guessed absolute path** is never an acceptable substitute — (b) is a relative resolution from a known anchor, not a guess. Fallback is per row. If the **shipped** file cannot be read by either (a) or (b), fail loudly naming the expected path and dispatch nothing. **A row that is present but unparseable in the *shipped* file is equally fatal — fail loudly naming the key and the file, and dispatch nothing.** It is not a fallback: there is no layer beneath it to fall back to.
 2. **Warn on every fallback, in the optional layers.** A row that is present but unparseable in the user or project file emits one line naming the key and its originating file — `<file>: <key> = "<value>" is unparseable, falling back` — and then falls back to the next layer. A *missing* row does **not** warn: absence from a partial file is normal. This is the same warning `/spandapowers-config` replays, and its text must match that command's.
 3. Hold the result as `resolved_config` for the whole run. Nothing re-reads the files mid-run.
 4. **Compare the resolved `reviewer-a` and `reviewer-b`. If they are equal, emit one warning:** `reviewer-a and reviewer-b both resolve to <model> — cross-model review diversity is disabled. Proceeding as configured.` This step is the **only** site that check lives at.
@@ -184,12 +184,19 @@ If the Product Advisory Pass returned an eligibility list, drive the decisions a
 
 **Which approach?"**
 
+**Before dispatching either execution skill, emit the run-close spend report** — § "Run-Close
+Spend Report" below. It closes *this* run, and the dispatch below begins the next one: hand off
+first and this run's figures are gone. Do not treat the Handoff as complete until the report is
+out.
+
 **If Subagent-Driven chosen:**
+- **First, if you have not already: emit the run-close spend report (§ below).** Then dispatch.
 - **REQUIRED SUB-SKILL:** Use spandapowers:subagent-driven-development
 - Mark the invocation as a **downstream pipeline transition** (suppression signal (a), passed as an invocation parameter) so SDD's run-start `promoted-now` launch check is suppressed — per the self-actuating-backlog spec § "When the launch check runs (top-level detection)". (Dispatching executing-plans needs no marker — it has no launch check.)
 - Fresh subagent per task + two-stage review
 
 **If Inline Execution chosen:**
+- **First, if you have not already: emit the run-close spend report (§ below).** Then dispatch.
 - **REQUIRED SUB-SKILL:** Use spandapowers:executing-plans
 - Batch execution with checkpoints for review
 
@@ -200,13 +207,15 @@ dispatching the chosen execution skill, which begins its own run.
 
 **Run-close spend report.** At the end of the run, emit:
 
-1. **By pass/stage** — dispatch count, wall-clock and tokens for each pass (burndown, advisor,
-   SDD implementation, research spike) and stage. Take the figures from each dispatch's usage
-   block (`subagent_tokens`, `duration_ms`).
-2. **Per-role table for the roles this skill dispatched** — `implementer`, `task-reviewer`,
-   `advisor`, `research-delegate`. The burndown's own three roles are **not** repeated here:
-   they appear as a single burndown pass total pointing at the trajectory report's per-role
-   table. The two tables partition the seven roles; no figure appears on both.
+1. **By pass/stage** — dispatch count, wall-clock and tokens for each pass this run actually ran
+   (burndown, advisor) and stage. Take the figures from each dispatch's usage block
+   (`subagent_tokens`, `duration_ms`).
+2. **Per-role table for the roles this skill dispatched** — `advisor`, and only that: writing-plans
+   dispatches no `implementer`, no `task-reviewer` and no `research-delegate`, so those rows have
+   no source here and are **omitted, not emitted empty**. The burndown's own three roles are
+   **not** repeated either: they appear as a single burndown pass total pointing at the trajectory
+   report's per-role table. Between them the two tables cover every role this run dispatched; no
+   figure appears on both.
 3. **Rounds actually run versus the configured cap** — e.g. "burndown converged at round 3 of 7
    (saved 12 dispatches)". Early convergence is the single largest saving available and is
    otherwise invisible.

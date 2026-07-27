@@ -165,5 +165,6 @@ attribution has no axis in a round-indexed table and cannot be expressed as more
 |---|---|---|---|
 
 These two tables are the burndown's whole contribution to spend reporting. The run-level report
-(§ "Run spend reporting" in the spec) covers the roles the *parent* dispatches and does not
-repeat these three.
+(§ "Run spend reporting" in `docs/superpowers/specs/2026-07-26-configurable-models-and-limits-design.md`
+— not the 2026-05-04 spec, which predates spend reporting entirely) covers the roles the *parent*
+dispatches and does not repeat these three.

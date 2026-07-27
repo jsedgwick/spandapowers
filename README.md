@@ -132,18 +132,22 @@ Spandapowers reads its operational policy — which model each dispatch role use
 | layer | path | notes |
 |---|---|---|
 | **user** | `~/.claude/spandapowers.md` | optional, personal, not checked in, Claude Code only |
-| **project** | `<repo>/.spandapowers/config.md` | optional, checked into your repo, works on every harness, **never created for you** |
+| **project** | `<repo>/.spandapowers/config.md` | optional, checked into your repo, readable on every harness, **never created for you** |
 | **shipped** | `<plugin-root>/config/spandapowers.md` | the defaults |
 
 **Precedence is `user > project > shipped` — your personal file wins.** This deliberately inverts the git-config convention, because your personal file is a spend ceiling: a repo you clone must not be able to raise it.
 
 Each layer is **partial and per-row** — a user file that changes one model inherits everything else. The user and project files are read live; changing the shipped file requires a version bump so the plugin snapshot picks it up.
 
+**Upgrading from a pre-config release: the shipped default models changed.** They moved off Fable to `opus` (`reviewer-a`, `fixer`, `implementer`, `task-reviewer`, `research-delegate`, `advisor`) and `sonnet` (`reviewer-b`). If you have no config files, that change lands on your first run after upgrading — a real cost and behavior change. To keep the old behavior, set the roles explicitly in your user or project file.
+
+**Harness caveat.** The shipped layer is a hard dependency: a run that cannot read it stops before dispatching anything. Finding it works by asking the harness for the invoked skill's own base directory, which is **verified on Claude Code**; on a harness that does not state one, the resolver falls back to locating `config/spandapowers.md` relative to the skill file's own position. If a run on your harness fails saying it cannot find the shipped config, that is a bug worth reporting rather than working around.
+
 See `config/spandapowers.md` for the full key list, recognized values, and defaults.
 
 **`/spandapowers-config`** prints your merged configuration with a per-row provenance column, replays any warnings, and shows how many subagent dispatches your current settings imply per feature cycle. It costs nothing to run, and `/spandapowers-config scaffold` writes a starter file with every key commented out at its default. On harnesses without slash commands, ask in plain language for the same thing.
 
-Every run closes with a **spend report** attributing dispatch count, wall-clock and tokens by role and by pass — so you can see which knob is actually worth turning.
+Every run closes with a **spend report** attributing dispatch count, wall-clock and tokens by role and by pass (dispatch count, wall-clock and tokens — **no dollar estimate is computed**) — so you can see which knob is actually worth turning.
 
 ## License
 
