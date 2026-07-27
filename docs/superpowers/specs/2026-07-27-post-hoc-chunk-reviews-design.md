@@ -926,9 +926,13 @@ git log --oneline --invert-grep --grep='^chunk-review(' <last-reviewed-sha>..HEA
 ```
 
 returns **at least one commit**. **That pattern relies on `--grep`'s default basic-regex
-semantics**, where the unescaped `(` in `^chunk-review(` is a literal character; adding `-E` or
-`-P` turns it into a group opener and the filter silently stops matching, so either flag requires
-re-escaping the pattern first. There is no threshold. A threshold would need its own config key,
+semantics**, where the unescaped `(` in `^chunk-review(` is a literal character. Adding `-E` or
+`-P` turns it into a group opener and git **fails loudly** —
+`fatal: command line, '^chunk-review(': parentheses not balanced` (verified on git 2.50.1) — so
+either flag requires re-escaping to `^chunk-review\(` first. The loud failure is the safe
+behavior and is why the default form is stated rather than defended: the dangerous version of
+this bug would be a filter that silently matched nothing, quietly marking every reviewed chunk
+stale forever. There is no threshold. A threshold would need its own config key,
 would have to be justified against ten different chunk sizes, and would hide exactly the chunks
 that changed a little and broke a lot; the sweep already has a dispatch-count confirmation to
 control its size.
