@@ -364,7 +364,10 @@ limits
 **Replay every warning the resolution produced**, each naming its originating file:
 
 - an unparseable row (`~/.claude/spandapowers.md: burndown.stages = "spec,pln" is unparseable, falling back`);
-- a collapsed `reviewer-a` / `reviewer-b` pair — the same warning a run emits;
+- a collapsed `reviewer-a` / `reviewer-b` pair, in the run's exact words:
+  `reviewer-a and reviewer-b both resolve to <model> — cross-model review diversity is disabled. Proceeding as configured.`
+  This string is **character-for-character the one the run-start resolution blocks emit**; a
+  paraphrase here defeats the point of replaying it;
 - a `*.stages` cell that is empty and will therefore **fall back rather than disable**, which is
   the single most costly misconfiguration available.
 
@@ -536,7 +539,7 @@ The spec identifies **eight** literals derived from the default cap. A line-coun
 - [ ] **Step 1: Find every cap-derived literal**
 
 ```bash
-grep -n 'round 7\|through 7\|round 8\|r8\|r18\|round 9\|Round-8' skills/burndown-reviews/SKILL.md
+grep -n 'round 7\|through 7\|7 rounds\|round 8\|r8\|r18\|round 9\|Round-8' skills/burndown-reviews/SKILL.md
 ```
 
 Expected: hits at the loop bound, two "round 8 still runs" sites, the inventory-pass heading, the `r8` stamps and the `r18` example, the "8 for the initial inventory" line, the voice-tunable "round 9, 10", and the trajectory-report caveat.
@@ -565,19 +568,42 @@ Find `(e.g., \`r18\` after 10 extension rounds concluding at round 18)`. Replace
 
 The worked example is what makes the adjacent "Do NOT hardcode `r8`" warning land. Keeping it while showing its arithmetic is the point.
 
-- [ ] **Step 4: Extend the two "Do NOT hardcode" warnings**
+- [ ] **Step 4: Extend BOTH "Do NOT hardcode" warnings — they are different sentences**
 
-Both existing warnings stay. Extend each to name the configured cap, e.g.:
+Both existing warnings stay, and **each needs its own replacement text** — they do not say the same thing. The second one lives on line 84, the same line that carries the "8 for the initial inventory" literal from Step 2, so edit that line once for both changes.
+
+Warning 1 — the `r8` stamp warning. Replace:
+
+```
+Do NOT hardcode `r8` for post-extension inventory passes.
+```
+
+with:
 
 ```
 Do NOT hardcode `r8` for post-extension inventory passes — and do NOT hardcode it at all:
 the inventory round is `burndown.rounds + 1`, which is 8 only at the shipped default.
 ```
 
+Warning 2 — the round-count warning on line 84, which reads `Do NOT hardcode "7 rounds"`, **not** `r8`. Replace:
+
+```
+Do NOT hardcode "7 rounds".
+```
+
+with:
+
+```
+Do NOT hardcode "7 rounds" — the burn-round count is `burndown.rounds`, which is 7 only at the
+shipped default, and the inventory pass that follows it is `burndown.rounds + 1`.
+```
+
+Step 5's grep must match `7 rounds` as well as `r8`, or a stale literal in warning 2 passes verification silently.
+
 - [ ] **Step 5: Verify no cap-derived literal survives**
 
 ```bash
-grep -nE '\bround (7|8|9)\b|\br8\b|\br18\b|through 7|Round-8' skills/burndown-reviews/SKILL.md
+grep -nE '\bround (7|8|9)\b|\br8\b|\br18\b|through 7|7 rounds|Round-8' skills/burndown-reviews/SKILL.md
 ```
 
 Expected: **only** hits inside the deliberately-retained worked example from Step 3 and the extended warnings from Step 4, each visibly showing its derivation. No bare literal loop bound, stamp, or heading.
@@ -794,10 +820,57 @@ Expected: **36**. Work this output line by line and **check off occurrences, not
 
 `burndown_skip` → `burndown_intent`, `advisor_skip` → `advisor_intent`, at every occurrence under `skills/` **except** `skills/delegating-research-spikes/test-scenarios.md` line 272, which transcribes what a past run actually did and keeps the old name.
 
-Renaming is not enough on its own — the surrounding prose must still read correctly. Two sites are load-bearing prose rules, not simple references:
+Renaming is not enough on its own — the surrounding prose must still read correctly. Six sites are load-bearing prose rules, not simple references:
 
 - **`subagent-driven-development/SKILL.md` line 298** re-derives `diff_paths` "because that pass is skipped when `burndown_skip` is true". Restate: "…when `burndown_intent == skip`, or when the burndown was skipped by config".
 - **`brainstorming/SKILL.md` line 59** is a context-file existence guard keyed on the burndown having been skipped. Same widening: the guard must fire on a config-gated skip too, not only an intent skip.
+- **`delegating-research-spikes/background-delegate-profile.md` lines 50, 57, 270 and `delegate-prompt.md` line 120** each mandate the flag **by name**: "never set `burndown_skip`". A pure rename yields "never set `burndown_intent`" — a prohibition against setting a value at all, which is nonsense for a three-valued input and would leave four sites reading as defects. Restate each **in this task**, not later.
+
+**Line 57 carries the flag twice, and the two occurrences take different treatment** — apply the wrong one and Step 5's expected count of 4 becomes 5:
+
+| occurrence on line 57 | treatment |
+|---|---|
+| `\| **writing-plans / SDD \`burndown_skip\` detection** \|` — a table-cell step label | **plain rename** to `burndown_intent`. It names the detection step, not the prohibition. |
+| `the "Never set \`burndown_skip\`" rule above` — the quoted mandate | **restatement** to `never set \`burndown_intent = skip\`` |
+
+Applying the restatement to both yields the nonsense label "writing-plans / SDD `burndown_intent = skip` detection".
+
+Restate each:
+
+  ```
+  **never set `burndown_intent = skip`** on either internal burndown
+  ```
+
+  **The correct value is `unset`, not `force`.** The rule exists to stop the delegate *suppressing* a burndown — not to let it override the user's configured `burndown.stages`. Doing this here means the repo never passes through a state where a task-reviewer sees a broken prohibition and "fixes" it with wording that diverges from Task 14.
+
+- **The three absolute "full burndown always" companion claims beside those prohibitions.** Each
+  `never set` site is paired with a sentence asserting the burndown is *unconditionally* full:
+  `background-delegate-profile.md` line 51 (`Full burndown is retained on every internal pass.`),
+  its § 3.1 intercept-table row on line 57 (`full burndown is retained on every pass`), and
+  `delegate-prompt.md` line 120 (`Run full burndown on both internal passes`). Each becomes
+  **false** the moment a resolved `burndown.stages` excludes `plan` or `impl` — a legitimate,
+  documented use of the feature this plan ships, and entirely independent of `burndown_intent`.
+  Leaving them would hand the delegate self-contradictory instructions: one sentence says the
+  burndown is always full, while the skill it invokes can legitimately return "skipped by
+  config". Restate all three to acknowledge the gate:
+
+  ```
+  Full burndown runs on every internal pass **unless the resolved `burndown.stages` excludes
+  that stage** — which is the user's configuration, not something for you to override.
+  ```
+
+  And extend the § 3.1 intercept-table row so the delegate does not escalate a correct outcome:
+
+  ```
+  A `burndown-reviews: skipped by config` return from an internal burndown is **expected
+  behavior, not an anomaly** — do not escalate it, do not retry, and do not set
+  `burndown_intent = force` to work around it.
+  ```
+
+  **Provenance note:** the spec's § Changes wording for this area is narrower than the behavior
+  requires — it directs the rename of the `never set` prohibitions but is silent on their
+  absolute companion claims. This plan resolves that gap here rather than shipping the
+  contradiction; if the spec is ever revised, this is the delta to fold back.
 
 - [ ] **Step 3: Update the boolean checks to three-valued comparisons**
 
@@ -822,9 +895,11 @@ Mirror it for `advisor_intent`. **Preserve the "the two flags are independent" s
 ```bash
 grep -rno 'burndown_skip\|advisor_skip' skills/ | wc -l
 grep -rno 'burndown_skip\|advisor_skip' skills/
+grep -rn 'never set `burndown_intent`' skills/
+grep -rno 'burndown_intent = skip' skills/delegating-research-spikes/ | wc -l
 ```
 
-Expected: **1**, and it is `skills/delegating-research-spikes/test-scenarios.md:272`. Any other number means occurrences were missed — a line-counting grep would have passed here with eight still unrenamed.
+Expected: **1**, and it is `skills/delegating-research-spikes/test-scenarios.md:272`. Any other number means occurrences were missed — a line-counting grep would have passed here with eight still unrenamed. The third grep must return **no output** — a hit is a valueless prohibition left behind by a pure rename. The fourth must return **4**.
 
 - [ ] **Step 6: Commit**
 
@@ -835,7 +910,8 @@ git commit -m "refactor: rename skip booleans to three-valued intents
 burndown_skip -> burndown_intent, advisor_skip -> advisor_intent at all
 35 live occurrences; the eval record keeps the old name. Preconditions
 widened to skip|force|unset with unset as the conservative default; the
-two load-bearing prose rules updated in place."
+six load-bearing prose rules updated in place, including the four
+'never set burndown_skip' mandates a pure rename would have orphaned."
 ```
 
 ---
@@ -859,22 +935,79 @@ In `brainstorming` and `writing-plans` this is a new precondition step. In SDD i
 
 ```markdown
 **Run-start config resolution (precondition).** This skill is the top-level entry for its stage,
-so it owns *resolution* — it owns no config keys itself. Before any dispatch:
+so it owns *resolution*. Before any dispatch:
+
+> **SDD variant — vary this clause.** `brainstorming`, `writing-plans` and `requesting-code-review`
+> own resolution and **no config keys**. SDD owns resolution **and reads keys**: `implementer` and
+> `task-reviewer` for its per-task dispatches, and `reviewer-a`/`reviewer-b` at final-review panel
+> dispatch. In SDD, write the clause as "…so it owns *resolution*; it also reads the `implementer`
+> and `task-reviewer` roles — and `reviewer-a`/`reviewer-b` at panel dispatch — from the value it
+> resolves." Shipping the "owns no config keys" wording into SDD would contradict Task 12 Step 2,
+> which points § Model Selection at this very step as the source of those two models.
 
 1. Resolve both config sections across all three layers in precedence order **user > project >
    shipped** — `~/.claude/spandapowers.md`, then `<repo>/.spandapowers/config.md`, then
    `<plugin-root>/config/spandapowers.md`. Fallback is per row. If the **shipped** file is
-   missing or unreadable, fail loudly naming the expected path and dispatch nothing.
-2. Hold the result as `resolved_config` for the whole run. Nothing re-reads the files mid-run.
-3. **Compare the resolved `reviewer-a` and `reviewer-b`. If they are equal, emit one warning:**
+   missing or unreadable, fail loudly naming the expected path and dispatch nothing. **A row
+   that is present but unparseable in the *shipped* file is equally fatal — fail loudly naming
+   the key and the file, and dispatch nothing.** It is not a fallback: there is no layer beneath
+   it to fall back to.
+2. **Warn on every fallback, in the optional layers.** A row that is present but unparseable in
+   the user or project file emits one line naming the key and its originating file —
+   `<file>: <key> = "<value>" is unparseable, falling back` — and then falls back to the next
+   layer. A *missing* row does **not** warn: absence from a partial file is normal. This is the
+   same warning `/spandapowers-config` replays, and its text must match that command's.
+3. Hold the result as `resolved_config` for the whole run. Nothing re-reads the files mid-run.
+4. **Compare the resolved `reviewer-a` and `reviewer-b`. If they are equal, emit one warning:**
    `reviewer-a and reviewer-b both resolve to <model> — cross-model review diversity is
    disabled. Proceeding as configured.` This step is the **only** site that check lives at.
-4. Forward `resolved_config` to every skill you dispatch that consumes a config key —
+5. Forward `resolved_config` to every skill you dispatch that consumes a config key —
    `burndown-reviews`, `product-advisor`, `delegating-research-spikes`. Dispatches that consume
    no key (the implementer, per-task reviewers) get nothing.
 ```
 
-For `requesting-code-review/SKILL.md`, the same step applies — a direct code-review request is a top-level entry — but it forwards nothing; it consumes `reviewer-a`/`reviewer-b` itself for the escalation panel.
+For `requesting-code-review/SKILL.md`, items 1–4 are **identical**; only item 5 differs, because this skill dispatches no config-consuming skill. Use this variant verbatim:
+
+```markdown
+**Run-start config resolution (precondition).** A direct code-review request is a top-level entry,
+so it owns *resolution*. Before any dispatch:
+
+1. Resolve both config sections across all three layers in precedence order **user > project >
+   shipped** — `~/.claude/spandapowers.md`, then `<repo>/.spandapowers/config.md`, then
+   `<plugin-root>/config/spandapowers.md`. Fallback is per row. If the **shipped** file is
+   missing or unreadable, fail loudly naming the expected path and dispatch nothing. **A row
+   that is present but unparseable in the *shipped* file is equally fatal — fail loudly naming
+   the key and the file, and dispatch nothing.** It is not a fallback: there is no layer beneath
+   it to fall back to.
+2. **Warn on every fallback, in the optional layers.** A row that is present but unparseable in
+   the user or project file emits one line naming the key and its originating file —
+   `<file>: <key> = "<value>" is unparseable, falling back` — and then falls back to the next
+   layer. A *missing* row does **not** warn: absence from a partial file is normal. This is the
+   same warning `/spandapowers-config` replays, and its text must match that command's.
+3. Hold the result as `resolved_config` for the whole run. Nothing re-reads the files mid-run.
+4. **Compare the resolved `reviewer-a` and `reviewer-b`. If they are equal, emit one warning:**
+   `reviewer-a and reviewer-b both resolve to <model> — cross-model review diversity is
+   disabled. Proceeding as configured.` This step is the **only** site that check lives at.
+5. **Forward `resolved_config` to nothing.** This skill dispatches no config-consuming skill. It
+   *consumes* `reviewer-a` and `reviewer-b` itself, interpolating both into `code-reviewer.md`
+   when it escalates to the multi-model panel (Task 13). The single-reviewer default dispatch
+   consumes no config key and gets nothing.
+```
+
+- [ ] **Step 2b: SDD only — fix the Pre-flight count sentence**
+
+`skills/subagent-driven-development/SKILL.md` opens its § Pre-flight with `Four things must
+happen before any Task call is issued (i.e., before "The Process" begins):` and lists four
+numbered items. Step 2 makes it five. Change `Four things must happen` to `Five things must
+happen` in that sentence, and number the new resolution step accordingly. Do **not** make this
+edit in `brainstorming`, `writing-plans` or `requesting-code-review` — none of them carries a
+counted Pre-flight sentence.
+
+```bash
+grep -n 'things must happen' skills/subagent-driven-development/SKILL.md
+```
+
+Expected: `Five things must happen`, and the numbered list beneath it has five items.
 
 - [ ] **Step 3: BRANCH — only if question 2 answered NOT REACHABLE**
 
@@ -892,10 +1025,10 @@ If question 2 is **REACHABLE**, skip this step entirely — the delegate resolve
 
 ```bash
 grep -c 'resolved_config' skills/brainstorming/SKILL.md skills/writing-plans/SKILL.md skills/subagent-driven-development/SKILL.md skills/requesting-code-review/SKILL.md
-grep -rn 'cross-model review diversity is' skills/ | wc -l
+grep -rln 'cross-model review diversity is' skills/ | wc -l
 ```
 
-Expected: each file has hits; the I1 warning text appears in exactly the four resolver files.
+Expected: each of the four files above has hits. The I1 warning text appears in exactly **five** resolver files once Task 15 lands — the four here plus `skills/product-advisor/SKILL.md`, which self-resolves at `stage=standalone` (Task 15 Step 2a). Run this grep again at the end of Task 15 and expect 5; running it at the end of *this* task expects 4.
 
 - [ ] **Step 5: Commit**
 
@@ -923,26 +1056,56 @@ grep -rn 'burndown-reviews\|product-advisor\|delegating-research-spikes' skills/
 
 Every line that **invokes** one of the three (as opposed to naming it in prose) must pass `resolved_config`. Work it line by line — this grep is the authority, not any count.
 
+**These are ADDITIVE edits.** Every argument already on the invocation line stays, and so does all trailing prose on that line. The only argument removed anywhere in this task is `fixer_model=fable`. Do not treat the snippets below as full-line replacements — several invocations carry arguments the snippets do not show (SDD's `predecessor={ plan_path, diff_base, diff_paths }`, SDD's advisor `diff_scope={ diff_base, diff_paths }`), and dropping those breaks impl-stage dispatch outright.
+
 - [ ] **Step 2: Update the three burndown invocations**
 
-At `brainstorming` L53, `writing-plans` L153, `subagent-driven-development` L290 — drop `fixer_model=fable` and add the two new arguments:
+At `brainstorming` L53, `writing-plans` L153, `subagent-driven-development` L290 — drop `fixer_model=fable`, append `burndown_intent=<the detected intent>` and `resolved_config`, and **leave every other argument and all trailing prose intact.** The result at `writing-plans` L153, for example:
 
 ```
-Invoke the `burndown-reviews` skill with `stage=<stage>`, `artifact_path=<path>`,
-`predecessor=<path>`, `burndown_intent=<the detected intent>`, and `resolved_config`.
+Otherwise: invoke the `burndown-reviews` skill with `stage=plan`, `artifact_path=<plan file
+path>`, `predecessor=<spec file path>`, `burndown_intent=<the detected intent>`, and
+`resolved_config`. Wait for the loop to terminate. The trajectory report is shown to the user as
+part of its return.
 ```
+
+Note that SDD L290 keeps its structured `predecessor={ plan_path, diff_base, diff_paths }` value verbatim — only the two new arguments are added and `fixer_model=fable` removed.
 
 `resolved_config` is the sole source for the `reviewer-a`, `reviewer-b`, `fixer`, `burndown.rounds` and `burndown.stages` values the skill reads at loop start. Omit it and the invoked skill fails loudly.
 
 - [ ] **Step 3: Update the three advisor invocations**
 
-At `brainstorming` L54, `writing-plans` L159, `subagent-driven-development` L296 — these are **separate dispatches** from the burndown ones and are easy to miss:
+These are **separate dispatches** from the burndown ones and are easy to miss. The line numbers are **not** the same as the `advisor_skip` re-check lines Step 2 of Task 8 touched:
+
+| file | re-check line (`if advisor_intent == skip`) | **the invocation to edit** |
+|---|---|---|
+| `brainstorming/SKILL.md` | L54 | **L54** — same line; this file carries re-check and invocation together |
+| `writing-plans/SKILL.md` | L159 | **L161** |
+| `subagent-driven-development/SKILL.md` | L296 | **L302** |
+
+`brainstorming` is the exception, not an inconsistency to be "fixed": its checklist item 9 is a single line reading "if `advisor_intent == skip` … skip this step. Otherwise invoke the `product-advisor` skill with …". Leave that shape alone.
+
+Again **additive**: append `advisor_intent=<the detected intent>` and `resolved_config` to the existing argument list. No existing argument is removed. In particular:
+
+- `writing-plans` L161 keeps `backlog_path` and `origin_ref` **and** its trailing prose about the returned eligibility list, the Execution Handoff, and "do not add a second pause".
+- `subagent-driven-development` L302 keeps `artifact_path=<repo root>`, **`diff_scope={ diff_base, diff_paths }` (as derived above)** — essential at impl and absent from any generic snippet — `backlog_path`, `origin_ref`, and its trailing prose about the end-of-run digest and the backlog append.
+
+The shape of the addition, shown on `brainstorming` L54's simpler invocation:
 
 ```
-Invoke the `product-advisor` skill with `stage=<stage>`, `artifact_path=<path>`,
-`backlog_path=docs/superpowers/product-backlog.md`, `origin_ref=<ref>`,
+Otherwise invoke the `product-advisor` skill with `stage=spec`, `artifact_path=<spec path>`,
+`backlog_path=docs/superpowers/product-backlog.md`, `origin_ref=<spec name>`,
 `advisor_intent=<the detected intent>`, and `resolved_config`.
 ```
+
+**Also fix the stale directive on `subagent-driven-development` L302.** That line currently ends "Depth and model come from the skill's stage mapping — never pass them." Once the model comes from the `advisor` config role that sentence is **false**, and because it names no model slug Task 22 Step 4's slug grep will never catch it. Restate:
+
+```
+Depth comes from the skill's stage mapping and the model from the `advisor` config role — never
+pass either.
+```
+
+Check the other two advisor invocations for the same sentence and apply the same restatement wherever it appears (`grep -rn 'stage mapping' skills/`).
 
 - [ ] **Step 4: Update the research-spike delegation**
 
@@ -962,6 +1125,12 @@ grep -rn 'fixer_model' skills/
 
 Expected: only `fixer_model_resolved` inside `skills/burndown-reviews/SKILL.md`.
 
+```bash
+grep -rn 'stage mapping' skills/
+```
+
+Expected: no hit says "model come from the skill's stage mapping" or "never pass them". Every surviving hit reads "depth comes from the skill's stage mapping and the model from the `advisor` config role".
+
 - [ ] **Step 6: Commit**
 
 ```bash
@@ -979,24 +1148,57 @@ research-spike delegation. fixer_model=fable dropped."
 Moving the gate into the invoked skill adds **skipped by config** alongside `No suggestions.` and an intent skip. Each parent's post-gate prose contemplates only the latter two.
 
 **Files:**
-- Modify: `skills/brainstorming/SKILL.md` (line 57), `skills/writing-plans/SKILL.md` (lines 163, 169), `skills/subagent-driven-development/SKILL.md` (line 311)
+- Modify: `skills/brainstorming/SKILL.md` (lines 57, 174), `skills/writing-plans/SKILL.md` (lines 163, 169), `skills/subagent-driven-development/SKILL.md` (line 311)
 
-- [ ] **Step 1: Find the affected prose**
+- [ ] **Step 1: Find the affected prose — one grep, five sites**
 
 ```bash
-grep -rn 'nothing was written' skills/
-grep -rn 'new, {m} resurfaced' skills/
+grep -rn "No suggestions\." skills/
 ```
 
-- [ ] **Step 2: Widen each rule to three cases**
+Expected: **six** hits. Five are the parent-side sites this task widens — `brainstorming:57`, `brainstorming:174`, `writing-plans:163`, `writing-plans:169`, `subagent-driven-development:311`. The sixth, `product-advisor/SKILL.md:103`, is inside the *invoked* skill and is **not** a parent site — do not edit it here.
 
-Replace `On a \`No suggestions.\` run or when \`advisor_intent\` was set, nothing was written — skip the commit` with:
+Do **not** substitute narrower greps. `grep -rn 'nothing was written'` and `grep -rn 'new, {m} resurfaced'` between them find only `brainstorming:57` and `writing-plans:163`: they miss `writing-plans:169`, `subagent-driven-development:311` and `brainstorming:174` entirely, and Step 4's hit-counting verify would then pass with three sites unwidened.
+
+- [ ] **Step 2: Widen each rule to three cases — TWO different sentence forms**
+
+The five sites carry two distinct sentences. Each needs its own edit.
+
+**Form A — the "nothing was written" form** (`brainstorming:57`, `writing-plans:163`). Replace `On a \`No suggestions.\` run or when \`advisor_intent\` was set, nothing was written — skip the commit` with:
 
 ```markdown
 On any of **three** cases nothing was written, so skip the commit: a `No suggestions.` run; an
 intent skip (`advisor_intent == skip`); or a **config-gated skip**, where the invoked skill
 returned its "skipped by config" notice because the stage is not in `advisor.stages`.
 ```
+
+At `brainstorming:57` the original continues "(there is nothing to stage, and a bare `git add`+`git commit` would error or make an empty commit)" — keep that parenthetical.
+
+**Form B — the "Omit all of this" form** (`brainstorming:174`, `writing-plans:169`, `subagent-driven-development:311`). This is a *different sentence* governing the decision-question gate and the backlog commit, not the commit-skip rule, so Form A's text does not fit. Replace:
+
+- `writing-plans:169` — `Omit all of this on a \`No suggestions.\` or \`advisor_intent\` run.` becomes:
+
+  ```markdown
+  Omit all of this on any of three: a `No suggestions.` run, an intent skip
+  (`advisor_intent == skip`), or a config-gated skip where the invoked skill returned its
+  "skipped by config" notice.
+  ```
+
+- `brainstorming:174` — the same sentence in parentheses: `(Omit all of this on a \`No suggestions.\` or \`advisor_intent\` run.)` becomes:
+
+  ```markdown
+  (Omit all of this on any of three: a `No suggestions.` run, an intent skip
+  (`advisor_intent == skip`), or a config-gated skip where the invoked skill returned its
+  "skipped by config" notice.)
+  ```
+
+- `subagent-driven-development:311` — `(Only commit if \`docs/superpowers/product-backlog.md\` is dirty — a \`No suggestions.\`, resurface-only, or \`advisor_intent\` run appends nothing, so there is nothing to commit.)` becomes:
+
+  ```markdown
+  (Only commit if `docs/superpowers/product-backlog.md` is dirty — a `No suggestions.` run, a
+  resurface-only run, an intent skip (`advisor_intent == skip`), or a config-gated skip all
+  append nothing, so there is nothing to commit.)
+  ```
 
 - [ ] **Step 3: Handle the mandated result line**
 
@@ -1011,10 +1213,11 @@ backlog commit.
 - [ ] **Step 4: Verify**
 
 ```bash
-grep -rn 'skipped by config' skills/ | wc -l
+grep -rln 'skipped by config' skills/
+grep -rno 'skipped by config' skills/brainstorming/SKILL.md skills/writing-plans/SKILL.md skills/subagent-driven-development/SKILL.md | wc -l
 ```
 
-Expected: hits in the invoked skills (Tasks 7 and 15) **and** in each parent's downstream prose.
+Expected: the first lists the two invoked skills (Tasks 7 and 15) **and** all three parents. The second must be **at least 5** — one per widened site: `brainstorming` 57 and 174, `writing-plans` 163 and 169, `subagent-driven-development` 311. A smaller number means sites were left unwidened; do not accept a bare "there were hits".
 
 - [ ] **Step 5: Commit**
 
@@ -1092,14 +1295,45 @@ pair, and then it is no longer a `task-reviewer` dispatch.
 
 - [ ] **Step 6: Interpolate the panel roles in the code-quality path**
 
-`code-quality-reviewer-prompt.md` line 11 dispatches via `requesting-code-review/code-reviewer.md` and line 26 inherits its escalation guidance — so **SDD is a second dispatcher of that template**. Add to the dispatch instruction:
+`code-quality-reviewer-prompt.md` line 11 dispatches via `requesting-code-review/code-reviewer.md` and line 26 inherits its escalation guidance — so **SDD is a second dispatcher of that template**.
+
+**Mind the fence.** Lines 9–18 are a fenced block that is handed *verbatim to the subagent*. An orchestrator-facing instruction placed inside it becomes text the reviewer reads about itself, which is exactly the confusion the whole `workflow_escalation` design turns on. This step therefore makes **two** edits, one on each side of the fence.
+
+**(a) Inside the fence — two substituted placeholder rows only.** Add them to the existing `WHAT_WAS_IMPLEMENTED:` / `BASE_SHA:` / … list, so the block becomes:
+
+```
+Task tool (spandapowers:code-reviewer):
+  Use template at requesting-code-review/code-reviewer.md
+
+  WHAT_WAS_IMPLEMENTED: [from implementer's report]
+  PLAN_OR_REQUIREMENTS: Task N from [plan-file]
+  BASE_SHA: [commit before task]
+  HEAD_SHA: [current commit]
+  DESCRIPTION: [task summary]
+  REVIEWER_A_MODEL: [resolved_config.models.reviewer-a]
+  REVIEWER_B_MODEL: [resolved_config.models.reviewer-b]
+```
+
+These are substituted *values*, the same kind of thing `BASE_SHA` is. Nothing else goes inside the fence.
+
+**(b) Outside the fence — the orchestrator-facing instruction**, placed beside the existing `**Escalation:**` paragraph at line 26, not in the block above:
 
 ```markdown
-Before dispatching, resolve `reviewer-a` and `reviewer-b` from `resolved_config` and
-**interpolate both into the prompt**, exactly as `requesting-code-review/SKILL.md` does.
-Otherwise an escalated code-quality review reaches `code-reviewer.md`'s escalation block with
-both role values unresolved.
+**Before dispatching, resolve `reviewer-a` and `reviewer-b` from `resolved_config` and substitute
+them into `REVIEWER_A_MODEL` / `REVIEWER_B_MODEL` above**, exactly as
+`requesting-code-review/SKILL.md` does. This is an instruction to *you*, the dispatching
+orchestrator — it must stay outside the Task-tool block, which is delivered verbatim to the
+reviewer. Otherwise an escalated code-quality review reaches `code-reviewer.md`'s escalation block
+with unsubstituted placeholders instead of models.
 ```
+
+Verify the split held:
+
+```bash
+awk 'NR>=9 && NR<=20' skills/subagent-driven-development/code-quality-reviewer-prompt.md
+```
+
+Expected: `REVIEWER_A_MODEL:` / `REVIEWER_B_MODEL:` rows appear inside the fence; the words "Before dispatching" do **not**.
 
 - [ ] **Step 7: Verify**
 
@@ -1137,15 +1371,44 @@ head -3 skills/requesting-code-review/code-reviewer.md
 
 Expected: fences only around a bash block and an example-output block — **no Task-tool block**. The file opens `# Code Review Agent / You are reviewing code changes…`, so its **whole text is the prompt delivered to a full-tool-access reviewer.** This is why it is the one prompt template this design edits.
 
-- [ ] **Step 2: Replace the panel model names**
+- [ ] **Step 2: Replace the panel model names with INTERPOLATED PLACEHOLDERS**
+
+A prompt template needs something to interpolate *into*. Writing the role *names* here would leave an escalated review dispatching on the literal strings `reviewer-a` / `reviewer-b` — the exact failure the spec names. Define two placeholders instead, in the same style as the file's existing `{BASE_SHA}` family.
 
 Line 114's `(**Fable + Opus** — a deliberate review-diversity carve-out, the only non-Fable model permitted here)` becomes:
 
 ```
-(the **`reviewer-a` + `reviewer-b`** roles — a deliberate review-diversity carve-out; the two
-roles are the only models permitted here, and both values are interpolated by whichever
-orchestrator dispatched this template)
+(**{REVIEWER_A_MODEL} + {REVIEWER_B_MODEL}** — a deliberate review-diversity carve-out filling
+the `reviewer-a` and `reviewer-b` config roles; these two are the only models permitted here, and
+both values are substituted by whichever orchestrator dispatched this template)
 ```
+
+- [ ] **Step 2a: Declare the two new placeholders in `requesting-code-review/SKILL.md`**
+
+The `**Placeholders:**` list at lines 36–41 is the template's contract, and it currently names five. Add two, so it reads:
+
+```markdown
+**Placeholders:**
+- `{WHAT_WAS_IMPLEMENTED}` - What you just built
+- `{PLAN_OR_REQUIREMENTS}` - What it should do
+- `{BASE_SHA}` - Starting commit
+- `{HEAD_SHA}` - Ending commit
+- `{DESCRIPTION}` - Brief summary
+- `{REVIEWER_A_MODEL}` - Model resolved from the `reviewer-a` config role; used only by the
+  escalated multi-model panel
+- `{REVIEWER_B_MODEL}` - Model resolved from the `reviewer-b` config role; used only by the
+  escalated multi-model panel
+```
+
+- [ ] **Step 2b: Declare them on SDD's second dispatch path too**
+
+Task 12 Step 6 added `REVIEWER_A_MODEL:` / `REVIEWER_B_MODEL:` rows inside the Task-tool fence of `subagent-driven-development/code-quality-reviewer-prompt.md`. If Task 12 has not run yet, they are added there; if it has, confirm the two names match this file's placeholders **character for character** — a mismatch is a silent no-op at interpolation time.
+
+```bash
+grep -rn 'REVIEWER_A_MODEL\|REVIEWER_B_MODEL' skills/
+```
+
+Expected: hits in exactly three files — `requesting-code-review/code-reviewer.md`, `requesting-code-review/SKILL.md`, and `subagent-driven-development/code-quality-reviewer-prompt.md`.
 
 - [ ] **Step 3: Restate lines 112 and 114 as the orchestrator's decision**
 
@@ -1153,21 +1416,26 @@ Because this text reaches a reviewer with full tool access, it must not read as 
 
 ```markdown
 **Escalation is decided by the orchestrator that dispatched you, before your turn — not by you.**
-If that orchestrator escalated this review, it dispatches the multi-model panel described below
-and interpolates both role values. You do not spawn a Workflow, and you do not decide whether
-this dispatch should have been one.
+If that orchestrator escalated this review, it dispatches the multi-model panel described below,
+having already substituted `{REVIEWER_A_MODEL}` and `{REVIEWER_B_MODEL}` with the models it
+resolved from the `reviewer-a` and `reviewer-b` config roles. You do not spawn a Workflow, and you
+do not decide whether this dispatch should have been one.
 ```
 
 Add **no gate text and no flag value** here — `workflow_escalation` is never interpolated into a prompt template.
 
-- [ ] **Step 4: Add the run-start step and interpolation to SKILL.md**
+- [ ] **Step 4: Add the interpolation instruction to SKILL.md's dispatch**
 
-`requesting-code-review/SKILL.md` gained its run-start resolution in Task 9. Add at line 43's dispatch:
+`requesting-code-review/SKILL.md` gained its run-start resolution in Task 9. The dispatch instruction is **line 34** (`Use Task tool with spandapowers:code-reviewer type, fill template at \`code-reviewer.md\``), immediately above the `**Placeholders:**` list at lines 36–41 that Step 2a extends. **Not line 43** — that is the `**Complex diffs:**` escalation paragraph, which stays as it is.
+
+Add directly beneath line 34, before the `**Placeholders:**` list:
 
 ```markdown
-Interpolate the resolved `reviewer-a` and `reviewer-b` values into the `code-reviewer.md`
-prompt at dispatch — a prompt template cannot own config, so the dispatching orchestrator
-resolves and substitutes.
+Fill `{REVIEWER_A_MODEL}` and `{REVIEWER_B_MODEL}` from the `reviewer-a` and `reviewer-b` values
+in the `resolved_config` you resolved at run start. A prompt template cannot own config, so the
+dispatching orchestrator resolves and substitutes. Substitute them on **every** dispatch, not only
+escalated ones — the reviewer never reads them on a single-reviewer run, but a template dispatched
+with an unsubstituted placeholder is one escalation away from failing.
 ```
 
 - [ ] **Step 5: Verify**
@@ -1175,9 +1443,10 @@ resolves and substitutes.
 ```bash
 grep -niE '\b(fable|opus|sonnet|haiku)\b' skills/requesting-code-review/
 grep -n 'decided by the orchestrator' skills/requesting-code-review/code-reviewer.md
+grep -c 'REVIEWER_A_MODEL' skills/requesting-code-review/code-reviewer.md skills/requesting-code-review/SKILL.md
 ```
 
-Expected: no model names; a hit for the reframed escalation ownership.
+Expected: no model names; a hit for the reframed escalation ownership; **both** files carry `REVIEWER_A_MODEL` (the template that consumes it and the placeholder list that declares it). A hit in only one means the template has a placeholder nothing fills, or a declaration nothing uses.
 
 - [ ] **Step 6: Commit**
 
@@ -1215,25 +1484,79 @@ To § Inputs in `SKILL.md`:
 
 - [ ] **Step 3: Replace the delegate model directive**
 
-`SKILL.md` line 54: `Dispatch the delegate on model **fable**` → `Dispatch the delegate on the resolved **`research-delegate`** model from `resolved_config``.
+`SKILL.md` — **the directive wraps across lines 53–54**, so a search for it as one phrase returns
+nothing. Line 53 ends `Dispatch the delegate on` and line 54 begins
+`   model **fable** using \`delegate-prompt.md\`, doing two distinct things:`. Anchor on
+`model **fable** using \`delegate-prompt.md\`` alone, and replace only the model directive —
+the rest of the sentence, including the `(a) PREPEND` / `(b) FILL` instructions that follow,
+survives verbatim:
+
+```
+Dispatch the delegate on the resolved **`research-delegate`** model from `resolved_config`,
+using `delegate-prompt.md`, doing two distinct things:
+```
 
 `delegate-prompt.md` line 27: `- **You run on model \`fable\`.**` → `- **Your model is set by the `research-delegate` config role.**`
 
-- [ ] **Step 4: Fix the flag-rename fallout — these files mandate the old flag BY NAME**
+- [ ] **Step 4: Confirm the flag-rename fallout was already fixed in Task 8**
 
-`background-delegate-profile.md` lines 50, 57, 270 and `delegate-prompt.md` line 120 all say "never set `burndown_skip`". A pure rename orphans the rule. Restate each as:
+`background-delegate-profile.md` lines 50, 57, 270 and `delegate-prompt.md` line 120 mandate the flag by name. **Task 8 Step 2 restated all four** rather than leaving them as a valueless prohibition across six tasks. This step only verifies:
 
+```bash
+grep -rno 'burndown_intent = skip' skills/delegating-research-spikes/ | wc -l
+grep -rn 'never set `burndown_intent`' skills/delegating-research-spikes/
 ```
-**never set `burndown_intent = skip`** on either internal burndown
-```
 
-**The correct value is `unset`, not `force`.** The rule exists to stop the delegate *suppressing* a burndown — not to let it override the user's configured `burndown.stages`.
+Expected: **4**, and no output from the second. If either fails, apply Task 8 Step 2's restatement here.
 
 - [ ] **Step 5: BRANCH on question 2**
 
 Check the findings file from Task 1.
 
-**If NOT REACHABLE:** add to `delegate-prompt.md` a hand-off carrying the run's resolved models and limits for the delegate's internal `writing-plans`, SDD and burndown passes. Task 9 Step 3 already added the receiving input on both skills.
+**If NOT REACHABLE:** add to `delegate-prompt.md` the hand-off block below, verbatim. It is the *producer* for the `resolved_config` input Task 9 Step 3 declared on `writing-plans/SKILL.md` and `subagent-driven-development/SKILL.md`, so the two shapes must match: the delegate's internal `writing-plans`, SDD and burndown passes read exactly these two tables and do not resolve for themselves.
+
+```markdown
+## resolved_config
+
+The host resolved this once at run start, across all three config layers. **This is your
+`resolved_config` for the whole spike.** Do not read `~/.claude/spandapowers.md`,
+`<repo>/.spandapowers/config.md` or `<plugin-root>/config/spandapowers.md` yourself — you cannot
+reach the plugin root, which is why this section exists. Pass this value verbatim into every
+internal `writing-plans`, `subagent-driven-development` and `burndown-reviews` invocation you
+make. If this section is missing or its tables are empty, **fail loudly naming the host and
+dispatch nothing.**
+
+models
+
+| role              | model                 |
+|-------------------|-----------------------|
+| reviewer-a        | {RESOLVED_REVIEWER_A} |
+| reviewer-b        | {RESOLVED_REVIEWER_B} |
+| fixer             | {RESOLVED_FIXER}      |
+| implementer       | {RESOLVED_IMPLEMENTER}|
+| task-reviewer     | {RESOLVED_TASK_REVIEWER} |
+| research-delegate | {RESOLVED_RESEARCH_DELEGATE} |
+| advisor           | {RESOLVED_ADVISOR}    |
+
+limits
+
+| key                 | value                        |
+|---------------------|------------------------------|
+| burndown.rounds     | {RESOLVED_BURNDOWN_ROUNDS}   |
+| burndown.stages     | {RESOLVED_BURNDOWN_STAGES}   |
+| advisor.stages      | {RESOLVED_ADVISOR_STAGES}    |
+| workflow_escalation | {RESOLVED_WORKFLOW_ESCALATION} |
+```
+
+**The dispatcher fills every `{RESOLVED_*}` cell** from its own `resolved_config` before dispatching the delegate — the same substitute-at-dispatch discipline as `{BASE_SHA}` in `code-reviewer.md`. Ship **all seven** model rows and **all four** limit keys even though the delegate does not dispatch every role: a partial table is indistinguishable from a resolution failure, and the delegate has no layer to fall back to.
+
+Also add the corresponding instruction to `SKILL.md` beside the line-54 delegate dispatch:
+
+```markdown
+Before dispatching, substitute every `{RESOLVED_*}` cell in `delegate-prompt.md`'s
+`## resolved_config` section from your own `resolved_config`. The delegate cannot reach the
+plugin root and has no fallback layer — an unsubstituted cell aborts the spike.
+```
 
 **If REACHABLE:** the delegate resolves for itself. Add to `delegate-prompt.md`:
 
@@ -1255,11 +1578,12 @@ Expected: no model names in those three files (`test-scenarios.md` is exempt and
 
 ```bash
 git add skills/delegating-research-spikes/
-git commit -m "refactor(spikes): config inputs, delegate role, prohibition restated
+git commit -m "refactor(spikes): config inputs, delegate role, question-2 branch
 
 Declares resolved_config and burndown_intent, wires step 3's host
-burndown, and restates the four 'never set burndown_skip' mandates that
-a pure rename would have orphaned."
+burndown, and takes question 2's branch for delegate config. The four
+'never set burndown_skip' mandates were restated back in Task 8; this
+task only verifies them."
 ```
 
 ---
@@ -1286,6 +1610,57 @@ Expected: a closed list with no gate input — the gate cannot be resolved witho
   this is how the skill gets `advisor` and `advisor.stages`; absent, fail loudly naming the
   parent and dispatch nothing. At `stage=standalone` the skill is the top-level entry and
   resolves for itself instead, emitting I1's warning on a collapsed pair.
+```
+
+Then, immediately after the input list, add the § Configuration section — the analogue of the
+one Task 4 Step 4 gives `burndown-reviews`:
+
+```markdown
+## Configuration
+
+This skill owns two config keys, both read from `resolved_config`: `advisor` (the model its
+advisor agent dispatches on, at every stage and both depths) and `advisor.stages` (which stages
+the checkpoint-driven pass runs at).
+
+They are never read from a file here and never defaulted inline — the sole exception is
+`stage=standalone`, where this skill is itself the top-level entry and performs the run-start
+resolution below. See `config/spandapowers.md` for the layers and precedence.
+```
+
+- [ ] **Step 2a: Add the run-start resolution block, scoped to `stage=standalone`**
+
+The input bullet above says the skill "resolves for itself" at standalone, but a bullet in an input list is not a procedure: it names no precedence order, no fail-loudly rule and no warning. `/product-advisor` is a **fifth top-level entry** and needs the same block Task 9 Step 2 gives the other four, scoped to one stage. Add immediately after the input list:
+
+```markdown
+**Run-start config resolution (precondition — `stage=standalone` only).** At the three
+checkpoint-driven stages the parent resolves and passes `resolved_config`; at `stage=standalone`
+this skill is itself the top-level entry and owns *resolution*. Before any dispatch:
+
+1. Resolve both config sections across all three layers in precedence order **user > project >
+   shipped** — `~/.claude/spandapowers.md`, then `<repo>/.spandapowers/config.md`, then
+   `<plugin-root>/config/spandapowers.md`. Fallback is per row. If the **shipped** file is
+   missing or unreadable, fail loudly naming the expected path and dispatch nothing. **A row
+   that is present but unparseable in the *shipped* file is equally fatal — fail loudly naming
+   the key and the file, and dispatch nothing.** It is not a fallback: there is no layer beneath
+   it to fall back to.
+2. **Warn on every fallback, in the optional layers.** A row that is present but unparseable in
+   the user or project file emits one line naming the key and its originating file —
+   `<file>: <key> = "<value>" is unparseable, falling back` — and then falls back to the next
+   layer. A *missing* row does **not** warn: absence from a partial file is normal. This is the
+   same warning `/spandapowers-config` replays, and its text must match that command's.
+3. Hold the result as `resolved_config` for the whole run. Nothing re-reads the files mid-run.
+4. **Compare the resolved `reviewer-a` and `reviewer-b`. If they are equal, emit one warning:**
+   `reviewer-a and reviewer-b both resolve to <model> — cross-model review diversity is
+   disabled. Proceeding as configured.` A standalone advisor run dispatches neither reviewer, but
+   the warning is a property of the resolution, not of what the run goes on to dispatch: a user
+   inspecting their config through this entry point must see the same thing every other entry
+   point shows.
+5. **Forward `resolved_config` to nothing.** This skill dispatches only its own advisor agent,
+   whose model comes from the `advisor` role it reads directly.
+
+At the three checkpoint-driven stages, **do not run this block** — consume the passed
+`resolved_config` instead, and fail loudly if it is absent. Re-resolving there would reintroduce
+the second resolution point this design removes.
 ```
 
 - [ ] **Step 3: Add the stage gate before Announce**
@@ -1324,17 +1699,24 @@ Frontmatter description: drop `(Fable+light at spec/plan, Opus+deep at impl)` an
 ```bash
 grep -niE '\b(fable|opus|sonnet|haiku)\b' skills/product-advisor/SKILL.md
 grep -n 'advisor.stages' skills/product-advisor/SKILL.md
+grep -n '## Configuration' skills/product-advisor/SKILL.md
+grep -n 'Run-start config resolution' skills/product-advisor/SKILL.md
+grep -rln 'cross-model review diversity is' skills/ | wc -l
 ```
 
-Expected: no model names; the gate present.
+Expected: no model names; the gate present; the § Configuration section present (the `advisor.stages` grep alone does **not** prove it — the Step 3 stage gate satisfies that grep on its own); the standalone resolution block present; and the I1 warning now in **exactly five** files under `skills/` — the four from Task 9 plus this one. This is the count Task 9 Step 4 deferred to here.
+
+The count is five because the grep is scoped to `skills/`. There is a **sixth carrier outside that scope** — `commands/spandapowers-config.md`, which replays the same string (Task 3). If you widen the grep beyond `skills/`, expect six, not five.
 
 - [ ] **Step 7: Commit**
 
 ```bash
 git add skills/product-advisor/SKILL.md
-git commit -m "refactor(advisor): config inputs, stage gate, single advisor role
+git commit -m "refactor(advisor): config inputs, run-start resolution, stage gate
 
-Adds advisor_intent and resolved_config to the closed input list, gates on
+Adds advisor_intent and resolved_config to the closed input list, gives
+stage=standalone the same run-start resolution block the other four
+top-level entries have (fifth resolver, fifth I1 warning site), gates on
 advisor.stages with the standalone carve-out, and collapses the
 light/deep model split to one advisor role. Depth stays stage-driven."
 ```
@@ -1378,11 +1760,13 @@ kill switch.
 - [ ] **Step 2: Verify no per-site gate text was added**
 
 ```bash
-grep -rn 'escalating-to-workflows' skills/ | wc -l
+grep -rn 'escalating-to-workflows' skills/ --exclude-dir=escalating-to-workflows
 grep -rn 'workflow_escalation' skills/
 ```
 
-Expected: the first count is the live escalation-site set (its output is the authority — do not hand-count). The second shows `workflow_escalation` appearing **only** in `escalating-to-workflows/SKILL.md` and in SDD's BLOCKED case 2 fallback from Task 12. Any other hit is per-site gate text that should not exist.
+Expected from the first: its **output** is the authority — read every line, do not count them and do not hand-count from memory. Each hit must be a **consult site** referring the reader to the skill (`See spandapowers:escalating-to-workflows`, a REQUIRED SUB-SKILL line, or prose naming it), and **none** may carry gate text of its own — no `workflow_escalation` value, no "if escalation is disabled" branch. The `--exclude-dir` keeps `escalating-to-workflows/SKILL.md`'s own frontmatter `name:` line and self-references out of the set, matching the exemption in the spec's coverage grep (b); without it the result is off by one against that criterion.
+
+Expected from the second: `workflow_escalation` appears **only** in `escalating-to-workflows/SKILL.md` and in SDD's BLOCKED case 2 fallback from Task 12. Any other hit is per-site gate text that should not exist.
 
 - [ ] **Step 3: Commit**
 
@@ -1614,6 +1998,76 @@ that repo — do not apply the home-directory backup ceremony here.
 4. Remove the project file. Run again. **Expected: the shipped default.**
 5. Confirm per-row partiality: a user file changing only `burndown.rounds` still inherits the
    project file's model rows.
+
+## Case: missing shipped config fails loudly
+
+The spec's § Verification criterion "Missing shipped config fails loudly". This is the only case
+that proves the fail-loudly rule is real rather than aspirational — every other case has a shipped
+file present, so a silently-defaulting implementation passes them all.
+
+**This case renames a file inside the installed plugin snapshot.** Teardown is a required step,
+exactly as in the home-directory case above, and the file must be restored before any later case
+runs.
+
+1. With **neither** optional layer present (the previous case leaves the machine in that state —
+   confirm with `ls ~/.claude/spandapowers.md .spandapowers/config.md`, both absent), locate the
+   shipped file:
+   `SHIPPED="$(ls -d ~/.claude/plugins/cache/spandapowers/spandapowers/*/config/spandapowers.md | tail -1)"; echo "$SHIPPED"`
+2. Rename it: `mv "$SHIPPED" "$SHIPPED.bak"`
+3. Start a run that resolves config — a brainstorm, a plan, or an SDD run.
+4. **Expected:** the run **fails loudly, naming the expected path**, and **dispatches nothing**.
+   No subagent starts. A run that proceeds on inline defaults is a failure of this case, and so is
+   a run that fails without naming the path.
+5. Restore it: `mv "$SHIPPED.bak" "$SHIPPED"`
+6. Now the malformed variant: with the file restored, edit its `burndown.rounds` row to a
+   non-integer (`| burndown.rounds | seven |`).
+7. **Expected:** the same loud failure. **A bad value in the shipped file is fatal, not a
+   fallback** — there is no layer beneath it, so a fallback would have nothing to fall back to.
+   Contrast this deliberately with the three-layer case above, where the *same* malformed row in a
+   *user* file warns once and falls through.
+8. **Teardown (required):** restore the `burndown.rounds` row to `7`, and confirm
+   `ls "$SHIPPED"` succeeds and `ls "$SHIPPED.bak"` does not.
+
+## Case: `/spandapowers-config` costs nothing and matches a real run
+
+The spec's § Verification criterion of the same name. The command is only worth having if its
+output is the same resolution a run performs; a second, drifting resolver would be worse than no
+command at all. Each check below is an **observable proxy** — compare printed output against what
+a real run actually did.
+
+1. Run `/spandapowers-config`. **Expected: zero subagent dispatches.** No Task tool call appears
+   in the transcript. A dispatch here is an outright failure — the command's whole value is being
+   cheap enough to run as a habit.
+2. Note the printed `models` table, the printed `limits` table, and the printed
+   dispatches-per-cycle figure with its required "Excludes SDD's per-task…" exclusion line.
+3. Now run a real burndown to termination in the same repo, on the same config, and compare three
+   pairs:
+   - **rounds actually run** (from the trajectory report) **versus the printed
+     `burndown.rounds`** — the run must never exceed the printed cap.
+   - **the roles appearing in the run's spend report** (`reviewer-a`, `reviewer-b`, `fixer`, …)
+     **versus the printed model table** — every role that dispatched must carry the model the
+     table printed for it.
+   - **the passes the run skipped as config-skipped** (from the run-close spend report's skip
+     accounting) **versus the printed `burndown.stages` / `advisor.stages`** — a stage absent from
+     the printed list must appear as config-skipped, and no other stage may.
+   Any mismatch means the command and the run are resolving differently, which is the failure this
+   case exists to catch.
+4. Now exercise all three warnings, one at a time, confirming each is replayed by the command
+   **and** that the command's warning text matches what the run emits:
+   - an **unparseable row** — set `burndown.stages` to `spec,pln` in the user file. Expected:
+     `~/.claude/spandapowers.md: burndown.stages = "spec,pln" is unparseable, falling back`.
+   - a **collapsed reviewer pair** — set `reviewer-a` and `reviewer-b` to the same model.
+     Expected: the I1 warning, identical to the one a run emits.
+   - an **empty `*.stages` cell** — leave `advisor.stages` blank. Expected: the warning that it
+     will **fall back rather than disable**, which is the single most costly misconfiguration
+     available. Confirm the command does not report the pass as disabled.
+5. Test the scaffold overwrite guard: with `~/.claude/spandapowers.md` present and containing a
+   value you can recognize, run `/spandapowers-config scaffold`. **Expected: it refuses to
+   overwrite without explicit confirmation, and the existing file is byte-identical afterwards.**
+   Confirm with a diff against a copy taken before the run. Then decline the confirmation and
+   check again.
+6. **Teardown (required):** `rm ~/.claude/spandapowers.md`, then restore any backup as in the
+   round-count override case.
 ```
 
 - [ ] **Step 5: Verify**
@@ -1621,18 +2075,22 @@ that repo — do not apply the home-directory backup ceremony here.
 ```bash
 grep -n 'fixer_model' tests/burndown-reviews/MANUAL-VERIFICATION.md
 grep -nE '\bround (7|8)\b' tests/burndown-reviews/MANUAL-VERIFICATION.md
+grep -c '^## Case:' tests/burndown-reviews/MANUAL-VERIFICATION.md
+grep -n 'Teardown (required)' tests/burndown-reviews/MANUAL-VERIFICATION.md
 ```
 
-Expected: no `fixer_model`; no bare cap-derived round literal outside the deliberately-stated expectations in the new cases.
+Expected: no `fixer_model`; no bare cap-derived round literal outside the deliberately-stated expectations in the new cases; **five** new `## Case:` headings; and a `Teardown (required)` step in each of the three cases that writes outside a disposable fixture (round-count override, missing shipped config, `/spandapowers-config`) — the three-layer case needs none, since its project file dies with the scratch repo.
 
 - [ ] **Step 6: Commit**
 
 ```bash
 git add tests/burndown-reviews/MANUAL-VERIFICATION.md
-git commit -m "test(burndown): generalize pass criteria and add three config cases
+git commit -m "test(burndown): generalize pass criteria and add five config cases
 
-Round-count override with required teardown, shipped-default path, and
-three-layer precedence in both directions."
+Round-count override with required teardown, shipped-default path,
+three-layer precedence in both directions, fail-loudly on a missing or
+malformed shipped file, and /spandapowers-config's zero-cost and
+matches-a-real-run criteria."
 ```
 
 ---
@@ -1769,6 +2227,8 @@ and run spend reporting. BREAKING: fixer_model parameter removed."
 
 Every criterion below comes from the spec's § Verification. **Coverage is derived by grep, not by any count written in the plan** — the greps' output is the authority.
 
+**The spec's § Verification is covered across two tasks, not one.** Steps 1–8b and 10 here are the static checks; the "spend report attributes, and does not fabricate" criterion is checked live at Step 9; and three criteria that need a running machine — the missing/malformed shipped file, `/spandapowers-config` matching a real run, and three-layer precedence — are **cases in `tests/burndown-reviews/MANUAL-VERIFICATION.md` (Task 19)**, executed from Step 9. Before signing off, walk the spec's § Verification list item by item and point each one at either a numbered step here or a named case there. An item that points at neither is uncovered.
+
 **Files:** none modified unless a check fails.
 
 - [ ] **Step 1: No Fable outside the by-design survivals**
@@ -1801,7 +2261,9 @@ Expected: **1** (`test-scenarios.md:272`). A line-counting `grep -rn` would pass
 grep -rniE '\b(fable|opus|sonnet|haiku)\b' skills/ agents/ commands/
 ```
 
-Expected: hits only in the exempt files — `skills/delegating-research-spikes/test-scenarios.md` (eval record), `skills/writing-skills/anthropic-best-practices.md` (vendored guidance, quoted slugs). No `model=` argument, agent-dispatch instruction, or "you run on model X" statement anywhere.
+Expected: hits only in the exempt files — `skills/delegating-research-spikes/test-scenarios.md` (eval record), `skills/writing-skills/anthropic-best-practices.md` (vendored guidance, quoted slugs), and **`commands/spandapowers-config.md`**, whose worked provenance example in Task 2 Step 2 necessarily prints `opus` and `sonnet` as illustrative merged output — it is not a dispatch site.
+
+The criterion is not "no slug appears" but: **no `model=` argument, no agent-dispatch instruction, and no "you run on model X" statement names a slug anywhere.**
 
 - [ ] **Step 5: Every invocation forwards `resolved_config`**
 
@@ -1819,6 +2281,28 @@ grep -rn 'resolved_config' skills/
 
 Expected: the only self-resolvers are the three stage entries, `requesting-code-review`, `product-advisor` at `stage=standalone`, `/spandapowers-config`, and — on question 2's *reachable* branch — the delegate. Every other consumer reads the passed value.
 
+- [ ] **Step 6a: Every reviewer-role consumer reads from `resolved_config` — coverage grep (c)**
+
+```bash
+grep -rn 'reviewer-a\|reviewer-b' skills/
+```
+
+Work it line by line. **Every hit must fall into exactly one of three buckets:**
+
+1. a **consumer** that takes the value from `resolved_config` (burndown-reviews step A, SDD's panel dispatch, `requesting-code-review`'s interpolation, `code-quality-reviewer-prompt.md`'s substituted rows);
+2. a **resolver** naming the pair in the I1 collapsed-pair comparison (the five run-start blocks);
+3. **prose** describing the roles — the I1 carve-out, `config/spandapowers.md`'s role table, agent descriptions.
+
+Any hit that **re-resolves** the pair from a file, or names a model slug for either role, is a defect. A second resolution point is the exact failure the single-resolver rule exists to prevent, and it is invisible to the `resolved_config` grep in Step 6 — that grep proves the value is *used*, this one proves it is not *re-derived*.
+
+- [ ] **Step 6b: No stale "model comes from the stage mapping" directive**
+
+```bash
+grep -rn 'stage mapping' skills/
+```
+
+Expected: every hit reads "depth comes from the skill's stage mapping and the model from the `advisor` config role". No hit says "Depth and model come from the skill's stage mapping" or "never pass them" — that sentence became false when the advisor's model moved to config, and it names no model slug, so Step 4's slug grep cannot catch it.
+
 - [ ] **Step 7: One canonical escalation gate**
 
 ```bash
@@ -1830,14 +2314,44 @@ Expected: `escalating-to-workflows/SKILL.md` and SDD's BLOCKED case-2 fallback o
 - [ ] **Step 8: No cap-derived round literal survives**
 
 ```bash
-grep -rnE '\bround (7|8|9)\b|\br8\b|\br18\b' skills/burndown-reviews/ tests/burndown-reviews/
+grep -rnE '\bround (7|8|9)\b|\br8\b|\br18\b|7 rounds' skills/burndown-reviews/ tests/burndown-reviews/
 ```
 
-Expected: only the deliberately-retained worked example and the extended "Do NOT hardcode" warnings, each visibly derived. The only literal cap in the repo is the shipped default in `config/spandapowers.md`.
+Expected — the grep spans **two** directories and each admits a different set of hits:
 
-- [ ] **Step 9: Run the manual verification**
+- From `skills/burndown-reviews/`: only the deliberately-retained `r18` worked example (Task 5 Step 3) and the two extended "Do NOT hardcode" warnings (Task 5 Step 4), each visibly showing its derivation.
+- From `tests/burndown-reviews/`: only the **deliberately-stated round expectations** inside Task 19's new `## Case:` sections — `the loop runs 7 rounds` in the shipped-default case and `No round 7 or 8 appears anywhere` in the round-count override case. These are assertions about what a run at a *named* configuration must do, which is the whole point of those cases; they are the same exemption Task 19 Step 5's own verify already grants ("no bare cap-derived round literal **outside** the deliberately-stated expectations in the new cases").
 
-Execute `tests/burndown-reviews/MANUAL-VERIFICATION.md` end to end, including all three new config cases and the required home-directory teardown.
+Anything else — a bare loop bound, stamp, heading, or a pass criterion that names a round without naming the configuration it assumes — is a defect. `7 rounds` is in the alternation because the second warning says `Do NOT hardcode "7 rounds"`, not `r8` — without it a stale literal there passes every check in this plan.
+
+The only literal cap in the repo is the shipped default in `config/spandapowers.md`.
+
+- [ ] **Step 8a: The inspection command's question-1 smoke test**
+
+The spec's § Verification criterion. `/spandapowers-config` is the cheapest possible exercise of question 1's mechanism — it resolves the shipped file and dispatches nothing, so it isolates plugin-root resolution from everything else in the plan.
+
+```bash
+ls "$(ls -d ~/.claude/plugins/cache/spandapowers/spandapowers/*/config/spandapowers.md | tail -1)"
+```
+
+Then, in a live session, run `/spandapowers-config` with **no optional layer present**.
+
+Expected: it prints the full shipped `models` and `limits` tables with every provenance cell reading `shipped`, and the dispatches-per-cycle figure with its exclusion line. **Zero Task tool calls appear in the transcript.**
+
+A failure here means the mechanism recorded in `2026-07-27-environment-findings.md` does not actually work in the shipped build, and **every config consumer in the plan is broken the same way** — Task 1's finding was recorded against a different code path. Do not proceed to Step 9; re-open Task 1.
+
+- [ ] **Step 9: Run the manual verification, and observe the spend report while you do**
+
+Execute `tests/burndown-reviews/MANUAL-VERIFICATION.md` end to end, including all five config cases and every required teardown.
+
+**While the runs are executing, check the spec's "Spend report attributes, and does not fabricate" criterion** — it can only be observed on a live run, and nothing else in this sweep touches it. On each run's close, confirm all six:
+
+1. **Every dispatch the run actually made is attributed to a role**, and the roles named are roles the run really dispatched. Cross-check the run-close per-role table against the transcript's Task tool calls: same count, same roles.
+2. **The two tables partition the seven roles.** The burndown's three (`reviewer-a`, `reviewer-b`, `fixer`) appear in the trajectory report's per-role table and as a **single** burndown pass total in the run-close report — never itemized in both. No figure is summed twice.
+3. **No currency figure is reported**, or if one is, it is **visibly labelled an estimate**. The usage block returns one undifferentiated token total with no model attached, so cost can only be derived.
+4. **Rounds-run-versus-cap is present and correct** — e.g. "converged at round 3 of 7". Compare against the trajectory report's actual round count.
+5. **Skip accounting distinguishes intent-skipped from config-skipped.** Run one of each (skip the burndown by asking; skip the advisor by removing its stage from `advisor.stages`) and confirm the report names the right cause for each.
+6. **Nothing is fabricated when the source is absent.** If a usage block is missing, the figure reads as unavailable — never estimated, never silently omitted, never zero.
 
 - [ ] **Step 10: Record the environment answers in the spec's terms**
 
