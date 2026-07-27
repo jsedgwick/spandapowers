@@ -22,10 +22,17 @@ inline constants.
 Both are the same defect: **operational policy is embedded in behavior-shaping skill text**, where it
 cannot be changed without editing tuned content.
 
+**And a third problem, downstream of fixing those two: the surface would still be invisible.** Making
+policy configurable does not tell a user what their files actually resolve to, nor what a run cost them —
+so the knobs get set blind and their effect is never observed. Two read-only affordances close that loop:
+§ "Inspecting the resolved configuration" predicts the cost of the current settings *before* a run, and
+§ "Run spend reporting" attributes the cost of each run *after* one.
+
 ## Goal
 
 One configuration surface for operational policy; no concrete model name left in live skill text;
-defaults that use no Fable.
+defaults that use no Fable; and the resolved policy and its realized cost both visible — predicted before
+a run, attributed after one.
 
 > **Bounding principle, load-bearing for this whole design: config controls how much work runs, never
 > how the work is judged.**
@@ -33,7 +40,8 @@ defaults that use no Fable.
 Volume, model tier, and which stages run are configurable. Judgment thresholds, retry counts, merge rules,
 and structural choices are not — those are tuned behavior-shaping content, and exposing them as settings
 would let them be silently misconfigured. Anything not listed in § "The configuration surface" stays
-inline by design, not by omission.
+inline by design, not by omission. The two visibility affordances sit outside the principle rather than
+stretching it: they resolve, measure and print, and change no dispatch decision.
 
 ## Non-goals
 
@@ -46,6 +54,12 @@ inline by design, not by omission.
 - Any change to agent frontmatter. All four agents keep `model: inherit`; the model arrives via the Task
   tool's `model` parameter, which overrides frontmatter.
 - Any change to historical specs. They record what was true when written.
+- **A dispatch budget.** Nothing here caps a run's spend or degrades the burndown against a per-run or
+  per-cycle dispatch allowance. It is the natural follow-on to § "Run spend reporting", and that
+  measurement is its precondition — a budget tuned against estimated spend rather than observed spend is a
+  budget tuned wrong. Deliberately deferred, not rejected; an implementer must not build it in this cycle.
+- **Enforcing a project's configuration on a contributor.** See § "Resolution order" — the precedence
+  order makes a floor unenforceable by construction, and that is the intended trade.
 
 ## The configuration surface
 
@@ -53,7 +67,11 @@ inline by design, not by omission.
 
 A markdown file with two `##` sections and one table each. Markdown (not JSON/TOML) because every
 consumer is an LLM reading it as text, and because it is the format this repo's configuration-shaped
-content already uses.
+content already uses. **All three layers use this identical format** — same sections, same keys, same
+parsing — differing only in path, and in that the two optional layers may carry any subset of the rows.
+The filenames are *not* uniform (`spandapowers.md` for the user and shipped layers,
+`.spandapowers/models.md` for the project layer, whose directory already carries the name); each layer is
+found at its own fixed path per § "Resolution order", so nothing globs for a filename.
 
 **New file: `<plugin-root>/config/spandapowers.md`**
 
@@ -82,14 +100,38 @@ content already uses.
 
 ### Resolution order
 
-1. `~/.claude/spandapowers.md` — user override, optional, **partial**: it need only contain the rows it
-   changes, and may omit either section entirely.
-2. `<plugin-root>/config/spandapowers.md` — shipped defaults.
+Three file layers. Each is **partial**: it need only contain the rows it changes, and may omit either
+section entirely.
 
-**There is no third layer.** No dispatch site carries an inline default model, round cap, or stage
-list — that is what the Goal requires and what § Verification checks. If the plugin config file is
-missing or unreadable, the resolving skill **fails loudly, naming the expected path**, and does not
-dispatch. A missing *user* file is normal and silent.
+1. `~/.claude/spandapowers.md` — **user**, optional, personal, not checked in.
+2. `<repo>/.spandapowers/models.md` — **project**, optional, checked into the consumer repo.
+3. `<plugin-root>/config/spandapowers.md` — **shipped defaults**.
+
+**Precedence is user > project > shipped: the personal file wins.** This deliberately inverts the
+git-config convention, where the more local layer beats the more personal one. The inversion is the point
+of the design rather than an oversight: the motivation for configurability at all is **cost control**, and
+if a checked-in project file could raise volume above what a developer set on their own machine, then
+cloning a repo would spend more of that developer's budget than they had allowed. Personal precedence
+makes a spend ceiling that holds in every repo they touch — the only kind of ceiling worth setting.
+
+**The accepted cost: a team cannot enforce a floor.** A contributor whose user file sets
+`burndown.rounds = 2` runs a lighter review than the repo's checked-in posture asks for, silently, and the
+repo cannot tell. The project layer is a shared **default**, not an enforced standard. No enforcement
+machinery is added: a mechanism letting a repo override a user's spend ceiling would re-create exactly the
+problem the precedence order exists to prevent, and detect-and-nag is the same enforcement with worse
+ergonomics. It would also push config past the bounding principle — into judging whether the work was
+reviewed *enough*, which is the user's call.
+
+**What the project layer is for.** It makes a team's review posture a **project artifact** rather than a
+per-developer secret. "This repo gets 7 rounds at spec and plan, 3 at impl, advisor at spec only" becomes
+reviewable in a PR, travels with the repo, and is what a new contributor inherits by default without being
+told. That, not enforcement, is its value.
+
+**There is no inline fourth layer.** No dispatch site carries an inline default model, round cap, or stage
+list — that is what the Goal requires and what § Verification checks. Configuration comes from those three
+files or from nowhere. If the **shipped** file is missing or unreadable, the resolving skill **fails
+loudly, naming the expected path**, and does not dispatch: it is the last layer, so a row with no value
+there has nothing beneath it. Missing *user* and *project* files are both normal and silent.
 
 **A "run" is one top-level skill invocation chain — each stage is its own run.** Entering
 `brainstorming`, `writing-plans` or `subagent-driven-development` starts a run, whether the user invoked
@@ -97,7 +139,8 @@ it directly or an upstream skill handed off as a downstream pipeline transition 
 `brainstorming` § "Top-level detection" treats the three). A feature cycle is therefore **three runs —
 spec, plan, impl — resolving three times**, typically in three sessions; nothing carries across a run
 boundary, since a memoized value could not survive a session boundary anyway. A user editing
-`~/.claude/spandapowers.md` between spec and impl sees the change from the next stage on, never mid-stage.
+`~/.claude/spandapowers.md` — or a teammate landing a change to `<repo>/.spandapowers/models.md` —
+between spec and impl sees the change from the next stage on, never mid-stage.
 
 **Resolved exactly once per run.** The top-level skill resolves both sections before any dispatch,
 **memoizes the result for that run, and passes it to every skill or subagent it dispatches that consumes
@@ -118,16 +161,19 @@ noted there — the single point I1's once-per-run warning hangs on.
 
 **Two environment questions must be settled empirically during implementation, with one recorded answer
 each** — verified against a named Claude Code build, build and result recorded, per the 2026-06-10 spec's
-precedent for environment claims. § Verification carries a criterion for each.
+precedent for environment claims. § Verification carries a criterion for each. (§ "Run spend reporting"
+adds a third, on an unrelated subject, under the same discipline.)
 
 1. **How a skill locates the plugin root.** `$CLAUDE_PLUGIN_ROOT`, which this repo already uses for
    exactly this purpose (`hooks/hooks.json` line 9, `hooks/session-start` line 49); or the skill's own
    base directory (`.../skills/<skill-name>`), whose grandparent is the plugin root — that has **no prior
    art here**, so the premise that a skill is handed its base directory must be tested, not assumed.
    Prefer `$CLAUDE_PLUGIN_ROOT` if both work. **If neither works, halt implementation and return to
-   brainstorming** — the plugin-default layer would have no source, and this design forbids the two
-   improvisations an implementer would otherwise reach for (an inline third-layer default, or a
-   hardcoded absolute path into the versioned snapshot). There is no third branch to build.
+   brainstorming** — the shipped-defaults layer would have no source, and this design forbids the two
+   improvisations an implementer would otherwise reach for (an inline fourth-layer default, or a
+   hardcoded absolute path into the versioned snapshot). The project layer does **not** rescue this: it is
+   optional and absent in most repos, so it cannot serve as the guaranteed last layer. There is no third
+   branch to build.
 2. **Whether a dispatched subagent can reach the plugin root at all.** Load-bearing: the research delegate
    is *itself* a dispatched subagent, and it invokes `writing-plans`, `subagent-driven-development` and
    two internal burndown passes (`delegate-prompt.md` lines 101–104, 116–120) — all named config owners —
@@ -138,23 +184,31 @@ precedent for environment claims. § Verification carries a criterion for each.
    - **Not reachable:** the delegate does *not* resolve for itself — every dispatcher passes
      `resolved_config` in, and `delegate-prompt.md` gains the hand-off recorded in § Changes.
 
-The user-level file is the load-bearing half. Skills execute from a **versioned snapshot** under
-`~/.claude/plugins/cache/spandapowers/spandapowers/<version>/`, so changing the in-plugin file means
-editing this repo and re-snapshotting via `scripts/bump-version.sh`; the user file is read live and
-survives version bumps.
+**The two optional layers are the load-bearing ones.** Skills execute from a **versioned snapshot** under
+`~/.claude/plugins/cache/spandapowers/spandapowers/<version>/`, so changing the shipped file means editing
+this repo and re-snapshotting via `scripts/bump-version.sh`. The user and project files both live outside
+the snapshot, are read live, and survive version bumps.
 
-**Harness scope of the user-override layer.** `~/.claude/spandapowers.md` is Claude-Code-specific. This
-repo also ships to Codex, Cursor (`.cursor-plugin/`), OpenCode (`.opencode/`) and Gemini
-(`gemini-extension.json`), where **only the plugin-default layer exists** — the load-bearing half is
-absent and configuring anything means editing the shipped file. Accepted limitation, **out of scope for
-this cycle**: a portable user-override location across four harnesses is its own design. The
-plugin-default file ships to every harness build (§ Changes records the sync-script disposition), so
-defaults are honored everywhere; only the override is Claude-Code-only.
+**Harness scope.** `~/.claude/spandapowers.md` is Claude-Code-specific, and a portable user-override
+location across four harnesses is its own design — **out of scope for this cycle**. But
+`<repo>/.spandapowers/models.md` is **not** harness-specific: it is a plain file in the consumer's own
+repo, read by whatever agent is running there, so it works identically on Codex, Cursor
+(`.cursor-plugin/`), OpenCode (`.opencode/`) and Gemini (`gemini-extension.json`). Those harnesses
+therefore get a **real override layer**, not just the shipped defaults, and configuring anything there no
+longer means editing the shipped file — which is the whole of what the previous two-layer design left them
+with. What they still lack is only the *personal* layer, and the consequence is precise: on a
+non-Claude-Code harness the project file is the top layer, so a repo's checked-in posture is authoritative
+there and the spend-ceiling guarantee above does not hold. That is a materially smaller limitation than
+the one this replaces, and the part of it still worth closing later. The shipped file continues to reach
+every harness build (§ Changes records the sync-script disposition), so defaults are honored everywhere.
 
 ### Fallback granularity
 
-Fallback is **per row**, not per file. A malformed or missing row falls back to the next layer for that
-row alone; the rest of the file is still honored. A row whose value is unparseable is treated as absent.
+Fallback is **per row**, not per file, and the rule is identical at all three layers. A malformed or
+missing row falls back to the next layer *for that row alone* — user → project → shipped — and the rest of
+the file is still honored. A row whose value is unparseable is treated as absent. A user file may
+therefore change one model and inherit everything else from the project file, which in turn changes one
+limit and inherits the rest from shipped; a single resolved table can draw rows from all three.
 
 ### Validation
 
@@ -173,12 +227,14 @@ Anything outside those sets is unparseable and falls back per § "Fallback granu
 
 **Fallback is never silent, and no key is an exception.** A row that is *present but unparseable* emits a
 one-line warning naming the key and its file, then falls back. Not a courtesy: a typo'd `burndown.stages`
-(`spec,pln`) falls back to the shipped `spec,plan,impl` and silently re-enables all three stages — as
-destructive as a bad `burndown.rounds`, and the same silent destruction an empty cell produces. Every
-limits key warns on fallback. A *missing* row does not warn; absence from a partial user file is normal.
-**A bad value in the *shipped* file is fatal, not a fallback**, since there is no layer beneath it: the
-resolving skill fails loudly naming the path and dispatches nothing, as for a missing plugin file.
-Fallback-with-a-warning applies only to **user**-file rows.
+(`spec,pln`) falls back to the next layer — whatever the project file says, or the shipped
+`spec,plan,impl` — and silently re-enables stages the user meant to drop, as destructive as a bad
+`burndown.rounds` and the same silent destruction an empty cell produces. Every limits key warns on
+fallback. A *missing* row does not warn; absence from a partial file is normal. **A bad value in the
+*shipped* file is fatal, not a fallback**, since there is no layer beneath it: the resolving skill fails
+loudly naming the path and dispatches nothing, as for a missing plugin file. Fallback-with-a-warning
+applies to **user**- and **project**-file rows alike, and **the warning names the originating file** —
+which is how a user tells a typo of their own from one they inherited by cloning the repo.
 
 ### Who resolves what, and when
 
@@ -196,6 +252,7 @@ reads the run-level value — so no key is ownerless and no site re-resolves.
 | `research-delegate` | `skills/delegating-research-spikes/SKILL.md` | at delegate dispatch |
 | `advisor`, `advisor.stages` | `skills/product-advisor/SKILL.md` | before Announce |
 | `workflow_escalation` | `skills/escalating-to-workflows/SKILL.md` | when consulted at an escalation site |
+| **every key — reads all, acts on none** | `commands/spandapowers-config.md` (§ "Inspecting the resolved configuration") | resolves both sections on invocation, exactly as a run start would, then prints and dispatches nothing |
 
 **A prompt template cannot own config.** `skills/requesting-code-review/code-reviewer.md` is not a skill
 an orchestrator reads — it is a **prompt template whose text executes inside a dispatched subagent**.
@@ -205,6 +262,59 @@ template has two escalation-panel model values and **two** dispatchers (`request
 code-quality path); both must interpolate, or an escalated review reaches line 114 with both role values
 unresolved. The carve-out covers those two values and **nothing else** — `workflow_escalation` is never
 interpolated (§ "`workflow_escalation`").
+
+### Inspecting the resolved configuration
+
+Three files that each override each other per row are not readable by inspection: a user cannot tell what
+their settings resolve to by opening any one of them. A read-only surface makes the merged result visible.
+
+**Entry points.** A new slash command **`/spandapowers-config`**, plus a documented plain-language
+affordance — "show me my config", "what settings am I running" — so the capability is reachable without
+knowing the command name.
+
+**What it prints.** It resolves both sections across all three layers **exactly as a run start would**,
+using the same rules and the same code path a run uses; a divergence between what it shows and what a run
+does would make it worse than nothing. Output is the merged table with a **provenance column per row** —
+`user` / `project` / `shipped` — so the answer to "why is this value 3?" is on the same line as the value.
+
+It also replays **every warning the resolution produced**, which is otherwise only visible mid-run:
+
+- an unparseable row, named with its originating file (§ Validation);
+- a collapsed `reviewer-a`/`reviewer-b` pair — I1's warning;
+- a `*.stages` cell that will **fall back rather than disable** (the empty-cell trap in
+  § "`burndown.stages` and `advisor.stages`"), the single most costly misconfiguration available.
+
+**The derived consequence.** It prints the number the user actually cares about: **at these settings, a
+full spec/plan/impl cycle is up to N subagent dispatches.** `N` is computed with the arithmetic already in
+§ Problem — per burndown, `burndown.rounds × 3 + 2`; per cycle, that summed over the stages in
+`burndown.stages`, plus one advisor dispatch per stage in `advisor.stages`. At the shipped defaults that
+is `(7 × 3 + 2) × 3 + 3` = **72**. The figure covers the config-governed dispatches only; SDD's per-task
+`implementer` and `task-reviewer` dispatches scale with the plan's task count and are not knowable before
+a plan exists, and the printed line **says so** rather than letting `N` be read as a total.
+
+**It costs zero subagent dispatches.** It is pure resolution plus printing — no Task tool call, no model
+invoked. That is what makes it usable as a habit rather than a considered action, and an implementer must
+not "improve" it by dispatching an agent to explain the output.
+
+**Scaffold action.** The same command can write a starter `~/.claude/spandapowers.md` (or the project
+file) containing **every recognized key, commented out, with its shipped value** — so a user *edits* a
+correct file rather than authoring one from memory. This removes most of the typo class that the
+warn-on-fallback rules exist to catch: a key that is already spelled correctly on the page cannot be
+misspelled by a user who is only uncommenting it. **It must never overwrite an existing file without
+explicit confirmation** — the user file is the layer holding their spend ceiling, and silently replacing it
+with defaults would raise volume without their knowing.
+
+**Secondary benefit: a cheap smoke test for the two environment questions.** Question 1 (how a skill
+locates the plugin root) and question 2 (whether a dispatched subagent can reach it) are otherwise
+observable only by starting a real run and watching what happens. Invoking `/spandapowers-config` on a
+given harness build exercises question 1 directly and for free; § Verification carries a criterion for
+using it that way.
+
+**Harness reach.** `commands/` is excluded from the downstream Codex plugin
+(`scripts/sync-to-codex-plugin.sh`, `EXCLUDES` array), so the slash command itself is a Claude-Code
+surface. The **plain-language affordance is the portable path**: it is documented in
+`config/spandapowers.md` and the README, both of which ship everywhere, so an agent on any harness can
+perform the same resolve-and-print on request. No sync-script change is made for this.
 
 ## Section 1 — Models
 
@@ -276,7 +386,8 @@ notice, exactly as today under the per-run skip flags.
 
 **To disable a pass entirely, write the literal `none`** — the row is `| burndown.stages | none |`. Do
 *not* leave the cell empty: an empty or whitespace-only value is **unparseable** and falls back to the
-next layer, which from a user file means the shipped `spec,plan,impl` — the exact opposite of disabling.
+next layer — the project file if it sets the row, the shipped `spec,plan,impl` otherwise — the exact
+opposite of disabling.
 `none` is the disabled sentinel for `burndown.stages` and `advisor.stages` **and nothing else**; in
 particular it is *not* an intent value (the neutral intent is `unset`, below). Any other unrecognized
 `*.stages` value, empty included, is unparseable and falls back.
@@ -369,6 +480,93 @@ Workflow as its *only* documented remedy, so disabling escalation would leave it
 fallback when `workflow_escalation` is `disabled` is **escalate to the human** — case 4's remedy, the one
 genuinely new fallback here, written into the SDD edit rather than left implicit.
 
+## Run spend reporting
+
+Every run closes with a **spend report**. The load-bearing requirement is that it is an **attribution, not
+a total**: it must show specifically where the time *and* the money went. A single number tells a user
+their cycle was expensive, which they already knew; it does not tell them which knob to turn.
+
+### What it attributes
+
+Two axes, both required, at minimum **dispatch count, wall-clock time, and tokens/cost** per cell:
+
+- **By role** — `reviewer-a`, `reviewer-b`, `fixer`, `implementer`, `task-reviewer`, `research-delegate`,
+  `advisor`. This is the axis that maps onto the model table, so a user can see whether their
+  `reviewer-b = sonnet` choice actually mattered against `fixer` firing once per round.
+- **By pass/stage** — which pass (burndown, advisor, SDD implementation, research spike) and which stage
+  consumed the run. This is the axis that maps onto the limits table.
+
+It also reports:
+
+- **Rounds actually run versus the configured cap.** Early convergence is the single largest saving
+  available and is currently invisible: a run that converges at round 3 of 7 saved 12 dispatches and never
+  says so. A user who cannot see that will not lower the cap, and will not learn that they could.
+- **Which passes were skipped, and why** — distinguishing **intent-skipped** ("skip the burndown" this
+  run) from **config-skipped** (the stage is not in `*.stages`). Those are different user actions with
+  different fixes: one recurs by default, the other was a one-off. Collapsing them into "skipped" loses the
+  distinction the three-valued intent exists to carry.
+
+### Relationship to the existing trajectory report
+
+`burndown-reviews` **already emits a report at every termination** (§ "Trajectory report", columns:
+Round | Findings | H | M | L | nit | Applied | Override | Escalated | Deferred). The spend report
+**extends that surface rather than duplicating it**, in two parts:
+
+1. **Three columns added to the existing trajectory table** — `Dispatches | Wall | Tokens` — because the
+   per-round axis is one the table already indexes, and a second round-indexed table would force the
+   reader to join two tables by round to answer "which round was expensive?".
+2. **One adjacent per-role table** under the same § "Trajectory report" heading, because role attribution
+   has no axis in a round-indexed table at all and cannot be expressed as more columns.
+
+The **run-level** report — the pass/stage axis, the rounds-versus-cap line, and the skip accounting — is
+emitted by the top-level skill at run close, since it spans passes the burndown never sees (advisor, SDD,
+research spike). Three surfaces, one axis each; no figure appears on two of them.
+
+### Whole-cycle roll-up — scoped out
+
+**No cross-stage roll-up is built.** § "Resolution order" establishes that a feature cycle is three
+separate runs, typically in three sessions, and that **nothing carries across a run boundary**. A
+whole-cycle figure at impl would require the first persisted cross-run state in this design, and inventing
+a record file for a reporting nicety is not worth that. The cycle-level number is already available where
+it is more useful anyway: `/spandapowers-config` predicts it before the cycle starts.
+
+### Token observability — settled, not open
+
+**Whether a dispatching orchestrator can observe a subagent's token usage and wall-clock time: yes.**
+Unlike § "Resolution order"'s two questions, this one needs no implementation-time experiment — it was
+answered empirically while this spec was being written. Every `Task` dispatch during the 2026-07-26/27
+burndown of this document returned a usage block to the orchestrator, of the form:
+
+```
+<usage>subagent_tokens: 81405
+tool_uses: 32
+duration_ms: 410423</usage>
+```
+
+Verified on the Claude Code build in use on 2026-07-27, across all 17 reviewer and fixer dispatches of
+this spec's own burndown. So all three attribution axes the report needs — **dispatch count** (counted by
+the orchestrator), **tokens** (`subagent_tokens`), and **wall-clock** (`duration_ms`) — are available per
+dispatch, which is exactly the granularity the per-role and per-stage breakdown requires. `tool_uses` is
+also returned and is a reasonable fourth column if it proves informative.
+
+Two rules survive from treating this as a risk:
+
+- The implementation reads these fields; it **must never estimate tokens from dispatch counts and present
+  the result as measured.** A fabricated cost number is worse than an absent one, because the user tunes
+  against it.
+- If a future build or a non-Claude-Code harness stops returning the block, the report degrades to
+  dispatch count and wall-clock and **says token figures are unavailable on this build** — it does not
+  silently omit the column.
+
+### Why this earns its place
+
+The value is **comparative**: two runs of the same shape under different settings make the knobs legible
+in a way the config file's prose cannot. It is also what teaches the lesson § Problem opens with — that
+**volume dwarfs model choice** — which runs against the user's instinct to reach for the model table
+first. Note the deliberate sequencing with § "Inspecting the resolved configuration": **A predicts cost
+before a run, B measures it after.** A dispatch budget that acted on either is explicitly out of scope
+(§ Non-goals).
+
 ## Invariants that must be re-expressed
 
 Four invariants are phrased in terms of Fable specifically and stop being well-formed once the model is
@@ -395,6 +593,8 @@ run warns once however many files consume `reviewer-a`/`reviewer-b` (§ Verifica
 grep; do not hand-count it here), whereas warning at dispatch would emit `burndown.rounds + 1` identical
 lines per stage — **24 per feature cycle** at the default cap, against 3. It does not silently substitute a
 different model: a silent override would be a worse failure than a degraded pair.
+`/spandapowers-config` prints the same warning without dispatching, so a user can discover a collapsed
+pair before a run rather than at the top of one.
 
 ### I2 — The "no more capable model" claim
 
@@ -425,10 +625,23 @@ Line numbers are pre-edit and will shift during implementation.
 
 ### New: `config/spandapowers.md`
 
-The two tables from § "The configuration surface", plus the resolution order, the per-row fallback rule,
-§ Validation's recognized-values table and warn-on-fallback rule, the I1 diversity invariant, the I3
-Fable version floor, and the I4 no-validation note. Single source of truth for operational policy,
-written to be read directly by a user.
+The two tables from § "The configuration surface", plus the **three-layer** resolution order and its
+`user > project > shipped` precedence (with the one-sentence reason: the personal file is a spend ceiling,
+so a repo cannot raise it), the per-row fallback rule, § Validation's recognized-values table and
+warn-on-fallback rule, the I1 diversity invariant, the I3 Fable version floor, the I4 no-validation note,
+and a pointer to `/spandapowers-config` and its plain-language equivalent. Single source of truth for
+operational policy, written to be read directly by a user.
+
+**Project layer — documented here, never created.** `<repo>/.spandapowers/models.md` is a file in the
+*consumer's* repo, not in this one. Nothing in this plugin creates it, and no run treats its absence as a
+problem; it is documented in `config/spandapowers.md` and the README so a team knows the layer exists, and
+`/spandapowers-config`'s scaffold action can write a starter copy on request. Say explicitly that it is
+optional, checked in, and **overridden by** a contributor's `~/.claude/spandapowers.md` — a reader who
+assumes git-config precedence will otherwise expect the opposite.
+
+**No sync-script entry for `.spandapowers/`.** It is a **consumer-repo** path, not a plugin path — it
+never appears in this repository, so `scripts/sync-to-codex-plugin.sh` has nothing to include or exclude
+for it. Recorded here so an implementer does not re-derive it or add a spurious exclusion.
 
 **Required disclosure beside `workflow_escalation`:** the reach limitation stated in § `workflow_escalation`
 — the flag governs only consults reached from a run holding `resolved_config`, so a fan-out entered
@@ -440,6 +653,25 @@ absolute kill switch.
 plugin. `config/` is **not** added to that list — `config/spandapowers.md` **ships** to Codex and every
 other harness build (§ "Resolution order" → harness scope). No sync-script edit is required; this line
 puts the ship-it decision on the record rather than leaving it an accident of the exclusion list.
+
+### New: `commands/spandapowers-config.md`
+
+The `/spandapowers-config` slash command specified in § "Inspecting the resolved configuration". Follow
+the established shape of `commands/product-advisor.md`: YAML frontmatter with a `description`, then body
+prose that states what the command does and what it does *not* do — but **unlike** that file, this command
+invokes no skill and dispatches no agent, so the body carries the behavior directly rather than delegating.
+
+- **Default invocation:** resolve both sections across all three layers, print the merged table with a
+  provenance column, replay every resolution warning with its originating file, and print the derived
+  `N` dispatches-per-cycle line with its stated exclusion of per-task SDD dispatches.
+- **Argument:** a `scaffold` argument (`/spandapowers-config scaffold`, and the plain request "set up my
+  config file") writes the starter file — user layer by default, project layer on request — with every
+  recognized key commented out at its shipped value. **Never overwrites without explicit confirmation.**
+- State in the body that the command **costs zero subagent dispatches** and must not be "improved" into
+  dispatching one, and that the same result is available by asking in plain language.
+- **Not synced to Codex:** `commands/` is already in `sync-to-codex-plugin.sh`'s `EXCLUDES` array, so no
+  script edit is needed and none should be made — the portable path is the plain-language affordance
+  documented in `config/spandapowers.md` and the README (§ "Inspecting the resolved configuration").
 
 ### `skills/burndown-reviews/SKILL.md` — the bulk of the change
 
@@ -483,6 +715,30 @@ puts the ship-it decision on the record rather than leaving it an accident of th
   the 2026-05-04 spec's pseudocode (where `final_opus` denotes the *first* reviewer) and that spec papered
   over with a correspondence map. New map, spec-side only: `final_opus` → `final_reviewer_a`,
   `final_sonnet` → `final_reviewer_b`.
+- **§ Trajectory report** (lines 98–104) — the spend-report extension of § "Run spend reporting". Add
+  `Dispatches | Wall | Tokens` to the existing column list (line 102) and its Σ totals row, plus an
+  **adjacent per-role table** below it — one row per role this run dispatched, same three measures. The
+  report's existing termination trigger (line 88, "after every termination") is unchanged and covers the
+  new content; do not add a second emission point. Under the *not observable* branch of the third
+  environment question, the `Tokens` column is emitted with an explicit unavailable marker, never an
+  estimate. The round-8 caveat ("inventory rows show Findings + severity breakdown only") does **not**
+  extend to the new columns: the inventory pass dispatches two reviewers and its spend is real.
+
+### Run-close spend report — the three stage entries and `requesting-code-review`
+
+`brainstorming/SKILL.md`, `writing-plans/SKILL.md`, `subagent-driven-development/SKILL.md` and
+`requesting-code-review/SKILL.md` — the four top-level resolvers — each gain a **run-close step** emitting
+the run-level half of § "Run spend reporting": the pass/stage attribution, the rounds-actually-run versus
+configured-cap line, and the skip accounting distinguishing **intent-skipped** from **config-skipped**.
+The same four files already gain a run-*start* resolution step below; these bracket it.
+
+- The pass/stage figures come from what the parent dispatched or invoked during the run. The burndown's
+  own per-round and per-role detail stays in its trajectory report and is **not** restated here — the
+  run-level report names the burndown pass and its totals, and points at that table.
+- The skip accounting reads each pass's own three-valued intent and the resolved `*.stages` value, both
+  of which the parent already holds; no new state is introduced to produce it.
+- **No cross-run persistence** — see § "Whole-cycle roll-up". Each run reports its own spend and nothing
+  more.
 
 ### Burndown and advisor call sites — the flag rename
 
@@ -654,23 +910,37 @@ name roles rather than models. `model: inherit` is unchanged in all three (and i
   would silently alter every later burndown run on that machine. Back up any existing
   `~/.claude/spandapowers.md` (e.g. to `….bak`) before writing the override; on completion delete the test
   file and restore the backup if one existed, stated as a required final step.
-- Add a second case exercising the **plugin-default path with no user file present** (§ Verification).
+- Add a second case exercising the **shipped-default path with no user file present** (§ Verification).
   The backup step above already leaves the machine in that state, so the two cases compose.
+- Add a third case for **three-layer precedence**: a project-level `.spandapowers/models.md` in the test
+  repo setting `burndown.rounds`, overridden by the user file, then honored once the user row is removed.
+  The project file lives in a disposable test repo, so it needs no teardown beyond discarding that repo —
+  state that, so a tester does not apply the home-directory backup ceremony where it is not needed.
 
 ### `README.md` — discovery surface
 
 Config is persistent, user-editable policy, and nothing else in this change tells a user it exists: a
 `RELEASE-NOTES.md` entry is an announcement, not a discovery surface. Add a short section (after
-§ "Updating", alongside the other post-install topics) naming **both** paths —
-`<plugin-root>/config/spandapowers.md` (shipped defaults) and `~/.claude/spandapowers.md` (user override)
-— the override semantics (partial, per-row, user file wins), the fact that the user file is read live
-while the in-plugin file requires a version bump, and a pointer to `config/spandapowers.md` for the full
-key list. The config file is the reference; the README is the pointer.
+§ "Updating", alongside the other post-install topics) naming **all three** paths —
+`~/.claude/spandapowers.md` (user), `<repo>/.spandapowers/models.md` (project, checked in, optional and
+never created for you), `<plugin-root>/config/spandapowers.md` (shipped defaults) — the override semantics
+(partial, per-row, **user > project > shipped**, with the one-line reason it inverts git-config
+precedence), the fact that the user and project files are read live while the shipped file requires a
+version bump, and a pointer to `config/spandapowers.md` for the full key list. The config file is the
+reference; the README is the pointer.
+
+Add one bullet for discovery of the inspection surface: **`/spandapowers-config`** prints the merged
+configuration with per-row provenance and the resulting dispatches-per-cycle figure, costs nothing, and
+can scaffold a starter file — and the same is available by asking in plain language on any harness.
+Mention that every run closes with a spend report attributing time and tokens by role and by pass, so a
+user knows to look for it.
 
 ### `RELEASE-NOTES.md` and version
 
-Add an entry describing the configuration surface and the Fable-free defaults, noting the breaking change
-(the `fixer_model` parameter no longer exists). Bump the version so the snapshot cache picks up `config/`.
+Add an entry describing the three-layer configuration surface and its `user > project > shipped`
+precedence, the Fable-free defaults, `/spandapowers-config`, and the run spend report — noting the
+breaking change (the `fixer_model` parameter no longer exists). Bump the version so the snapshot cache
+picks up `config/` and `commands/spandapowers-config.md`.
 
 ## Out of scope
 
@@ -713,20 +983,49 @@ Add an entry describing the configuration surface and the Fable-free defaults, n
   'reviewer-a\|reviewer-b' skills/` after the edit: every consumer of the two roles, each taking its value from
   `resolved_config`, none re-resolving, so I1's warning fires once per run whatever the set's size. Beyond (a):
   no invoked skill reads a config file directly at `stage` ∈ {`spec`, `plan`, `impl`}; the only self-resolvers
-  are `product-advisor` standalone, a direct `requesting-code-review` request, and the delegate on question 2's
-  *reachable* branch. With `resolved_config` withheld the invoked skill **fails loudly naming the parent and
-  dispatches nothing** — except `escalating-to-workflows`, which defaults an unconfigured consult to `enabled`.
+  are `product-advisor` standalone, a direct `requesting-code-review` request, `/spandapowers-config`, and the
+  delegate on question 2's *reachable* branch. With `resolved_config` withheld the invoked skill **fails
+  loudly naming the parent and dispatches nothing** — except `escalating-to-workflows`, which defaults an
+  unconfigured consult to `enabled`.
+- **Three-layer precedence holds in both directions.** With a project file setting `burndown.rounds = 7`
+  and a user file setting it to `2`, a run uses **2** — the user file wins, and the reverse ordering
+  (project raising the user's ceiling) does not occur. With the user row removed, the same run uses the
+  project's `7`; with the project file removed too, the shipped default. Per-row partiality holds at each
+  step: a user file changing only `burndown.rounds` still inherits the project file's model rows.
+- **Project layer works with no user layer.** With `~/.claude/spandapowers.md` absent, a
+  `<repo>/.spandapowers/models.md` row is honored — the case that carries the non-Claude-Code harnesses,
+  where it is the top layer.
+- **`/spandapowers-config` costs nothing and matches a real run.** Invoking it dispatches **no** subagent,
+  and the values and provenance it prints match what the next run in the same repo actually resolves —
+  verified by comparing its output against one real run's resolved values under a non-default user file.
+  Its warnings fire for a collapsed `reviewer-a`/`reviewer-b` pair, an unparseable row (named with its
+  file), and an empty `*.stages` cell. Its scaffold action refuses to overwrite an existing file without
+  confirmation.
+- **The inspection command answers question 1 on the record.** Invoking `/spandapowers-config` on the
+  named build resolves `<plugin-root>/config/spandapowers.md`, demonstrating the chosen plugin-root
+  mechanism without starting a run; build and result recorded alongside questions 1 and 2's other evidence.
+- **Spend report attributes, and does not fabricate.** A run that exercises more than one role and more
+  than one pass closes with a report broken out **by role and by pass/stage**, showing dispatch count,
+  wall-clock and tokens/cost per cell; it states rounds actually run against the configured cap, and
+  distinguishes intent-skipped from config-skipped passes. The burndown's trajectory table carries the
+  three new columns and the adjacent per-role table, with no figure duplicated between the two surfaces.
+  **Token attribution reads the dispatch usage block** (`subagent_tokens` / `duration_ms`), already
+  verified available — see § "Token observability". No figure in the report is estimated; on a hypothetical
+  build that stops returning the block, the report says token figures are unavailable rather than omitting
+  the column silently.
 - The `burndown-reviews` manual verification passes, including the new round-count override case and its
   teardown.
-- **Plugin-default path exercised with no user file present.** With `~/.claude/spandapowers.md` moved
-  aside, a burndown run resolves every model and limit from `<plugin-root>/config/spandapowers.md`,
-  confirming question 1's chosen mechanism works on the named build. The user-override case does *not*
-  cover this: overriding `burndown.rounds` passes even if plugin-root resolution is entirely broken.
+- **Shipped-default path exercised with neither optional layer present.** With `~/.claude/spandapowers.md`
+  moved aside and no `<repo>/.spandapowers/models.md`, a burndown run resolves every model and limit from
+  `<plugin-root>/config/spandapowers.md`, confirming question 1's chosen mechanism works on the named
+  build. The user-override case does *not* cover this: overriding `burndown.rounds` passes even if
+  plugin-root resolution is entirely broken.
 - **Subagent reachability answered on the record.** A run that dispatches the background research delegate
   demonstrates which branch of question 2 holds; build and result recorded alongside question 1's.
-- **Missing plugin config fails loudly.** With the plugin config file temporarily renamed and no user file
-  present, a run **fails naming the expected path** and dispatches nothing — it does not fall back to an
-  inline default (there are none). Same for a malformed `burndown.rounds` in the shipped file.
+- **Missing shipped config fails loudly.** With the shipped config file temporarily renamed and neither
+  optional layer present, a run **fails naming the expected path** and dispatches nothing — it does not
+  fall back to an inline default (there are none). Same for a malformed `burndown.rounds` in the shipped
+  file. A missing *user* or *project* file, by contrast, produces no message at all.
 - **Round-count generalization:** no round number written as a literal derived from the default cap
   survives in `skills/burndown-reviews/SKILL.md` **or under `tests/burndown-reviews/`** — not only `7` and
   `8` but `9` (SKILL.md line 94) and `18` (line 79), each expressed in terms of `burndown.rounds` or shown
