@@ -766,6 +766,14 @@ resolves it itself): `enabled` registers and may prompt, `quiet` registers and n
 `disabled` does neither. Never re-derive the value by reading a config file when a caller supplied
 one — a second resolution can disagree with the parent's, and the parent's is authoritative.
 
+**When `doc-index.md` does not exist, `register` creates it** — header, column row, and its one real
+row. This is the commonest sequence in a fresh install: a user installs the plugin and writes a spec
+before ever running `/backlog`. Reading "a missing index is treated as empty" as "so append nothing"
+would mean their first several specs silently never register, with nothing saying so. **This is not
+scaffolding** — the prohibition is on creating an *empty* index, and a file created to hold a real
+row is not empty. Reconcile's create-it offer remains the route for a user who wants the back
+catalogue indexed; this only stops a real registration from being dropped on the floor.
+
 ### The supersession prompt
 
 Compare the new document against `live` index entries; on a strong topic match ask once, **default
@@ -883,6 +891,34 @@ Nothing new is introduced; a second producer is added to a value the run already
 The `Promoted-from: PB-NNNN` line is written later, by `brainstorming`, at context-file creation
 time. The three sites are in `skills/brainstorming/SKILL.md` — step 8 sub-step 1, step 10's
 context-file guard, and step 10's close-out flip. Missing any one silently loses the link.
+
+### The document-read offer
+
+Printing a path is not delivering the answer. A `hook` is ≤80 characters and document *contents*
+are never read for matching, so a printed row tells the run that a document is **about** its topic
+and cannot tell it that the document already **answered** its topic. In the worked example the user
+had written the document themselves — they did not need to be told it existed; the session needed
+its contents. So the document half of `surface` gets an action, mirroring the item half:
+
+```
+docs/ideas/listener-audio-grounding.md looks directly on topic — read it before we start?
+```
+
+**The same four constraints the item-link question carries, for the same reasons:**
+
+- **One offer, about one document.** The single strongest `direct`-band match only. Other matches
+  stay printed as bare paths.
+- **`direct` band only.** A `related` document is where a spurious read costs most — it is
+  adjacent, not answering — so `related` rows are never offered, only printed.
+- **Default no**, and on no the run proceeds with the path printed exactly as before.
+- **Non-interactive runs skip the offer** and print the paths, degrading exactly as `register`'s
+  supersession prompt does.
+
+On yes, **the host reads that one document** into the run before the brainstorm dialogue begins.
+Still zero dispatch — a host `Read`, not a `Task` call. The cost is bounded and legible: one
+document, only on a `direct` match, only when asked for. That is deliberately not the "read
+everything" the design rejects, and it is the difference between detecting prior art and delivering
+it.
 
 ### Suppression, stated signal by signal
 
@@ -1271,9 +1307,20 @@ to every other config-consuming dispatch, per precondition (e) above — `surfac
 `disabled` or a suppression signal applies (the per-signal table lives in `skills/backlog/SKILL.md`
 § "Suppression, stated signal by signal"; the launch check's skip list is **not** inherited
 wholesale). It prints at most 3 documents and 3 items, or nothing at all on no match, and may ask
-one item-link question. On yes it sets `PB-NNNN` in run state — it writes no file. Zero dispatch:
+one item-link question and one document-read offer. On yes to the former it sets `PB-NNNN` in run
+state; on yes to the latter it reads that one document. It writes no file. Zero dispatch:
 `surface` is host reasoning, not a `Task` call, so precondition (e)'s forwarding rule applies
 without the dispatch count moving.
+
+**One activation line, once.** Self-registration only ever indexes documents written *after*
+install, and everything that pre-dates it reaches the index solely through `/backlog`'s reconcile
+backfill — a command nothing in the flow otherwise mentions. In a repo that already has documents,
+which is every repo this feature was measured in, that leaves it inert until the user independently
+discovers the command. So: when surfacing runs, finds **nothing**, and `doc-index.md` is absent or
+holds fewer rows than there are indexable documents, print one line —
+`no document index yet; /backlog will build one` — and record the decline exactly as reconcile's
+`## Declined` block records its own, so it is never printed twice. One line, on one run, at the
+moment the user is most likely to want prior art.
 ```
 
 - [ ] **Step 3: Add `register` to step 6**
