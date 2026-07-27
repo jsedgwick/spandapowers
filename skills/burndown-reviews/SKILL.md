@@ -58,6 +58,19 @@ user voice still overrides it per run, in both directions.
 
 ## Loop execution
 
+**Stage gate (before anything else).** Resolve `burndown.stages` from `resolved_config` and
+combine it with `burndown_intent`:
+
+| | stage listed in `burndown.stages` | stage not listed |
+|---|---|---|
+| `burndown_intent == unset` | run | **skip** |
+| `burndown_intent == skip` | skip | skip |
+| `burndown_intent == force` | run | **run** |
+
+On a skip, return the one-line notice `burndown-reviews: skipped by config ({stage} not in
+burndown.stages)` — or `skipped by user intent` for an intent skip — and dispatch nothing.
+Explicit user intent overrides config in both directions.
+
 Initialize once before the loop:
 
 ```
@@ -126,6 +139,26 @@ The parent skill detects the user's *intent* and passes it as `burndown_intent`;
 
 On every termination, emit a markdown table to the user with these columns:
 
-- Round | Findings | H | M | L | nit | Applied | Override | Escalated (kept/skipped) | Deferred
+- Round | Findings | H | M | L | nit | Applied | Override | Escalated (kept/skipped) | Deferred | Dispatches | Wall | Tokens
 
 Plus a Σ totals row. Inventory-pass rows show Findings + severity breakdown only (the judge/fix columns are blank because the inventory pass doesn't judge or fix). See the spec for an example.
+
+The three spend columns come from each dispatch's usage block (`subagent_tokens`,
+`duration_ms`); the Σ totals row carries them too. If a build stops returning that block, emit
+the `Tokens` column with an explicit unavailable marker — never an estimate, and never silently
+omitted.
+
+**The inventory-pass caveat does not extend to the spend columns.** Its rows show Findings +
+severity breakdown only for the judge/fix columns, but the inventory pass dispatches two
+reviewers and its spend is real.
+
+**Adjacent per-role table.** Below the trajectory table, emit one row per role this burndown
+dispatched — `reviewer-a`, `reviewer-b`, `fixer` — with the same three measures. Role
+attribution has no axis in a round-indexed table and cannot be expressed as more columns.
+
+| Role | Dispatches | Wall | Tokens |
+|---|---|---|---|
+
+These two tables are the burndown's whole contribution to spend reporting. The run-level report
+(§ "Run spend reporting" in the spec) covers the roles the *parent* dispatches and does not
+repeat these three.
