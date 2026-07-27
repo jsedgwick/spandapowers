@@ -11,7 +11,7 @@ Run a single, non-blocking product-lens pass on the converged artifact. Surface 
 
 **This skill can never block or break a run.** Every failure mode degrades to "skip advisor, note it, continue."
 
-**Announce at start:** "Running product-advisor on the {stage} artifact."
+**Announce at start — but only after the stage gate passes:** "Running product-advisor on the {stage} artifact." Run the stage gate below **first**. A gated-out pass must not announce that it is running and then immediately report that it isn't; on a skip, emit only the one-line skip notice.
 
 ## Spec
 
