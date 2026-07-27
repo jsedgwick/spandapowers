@@ -56,6 +56,21 @@ directly:
 | `/spandapowers:chunk-reviews catalog` | run or re-run auto-discovery |
 | `/spandapowers:chunk-reviews <name>` | review one chunk |
 | `/spandapowers:chunk-reviews --stale` | review every stale chunk, in staleness order |
+| `/spandapowers:chunk-reviews --stale <N>` | review the **N stalest** chunks and stop |
+| `/spandapowers:chunk-reviews --stale --max-dispatches <D>` | take chunks in staleness order until the next one would exceed `D` |
+
+**The bound is a cut across a list the run already sorts and prices.** §4 defines a total order
+over stale chunks and computes a per-chunk projected cost from the baseline matrix *before* asking
+for confirmation, so `--stale <N>` and `--max-dispatches <D>` add no new machinery — they truncate
+an ordered, costed list. `--stale` with no bound is the whole list.
+
+This exists because all-or-nothing is the wrong shape for the mode that costs the most. A developer
+looking at nine stale chunks and a three-figure confirmation has, without a bound, only two real
+options: pay for all nine, or name chunks one at a time across nine invocations, re-deriving the
+order by hand and re-cutting a worktree each time. The likely outcome of that choice is **no
+review at all**, when the three stalest would have delivered most of the value. A bound makes debt
+paydown incremental rather than a single expensive event, which is what turns a chunk review from
+a thing done once at catalog time into a routine.
 
 **One name, everywhere: `chunk-reviews`, plural** — `skills/chunk-reviews/`,
 `commands/chunk-reviews.md`, `/spandapowers:chunk-reviews`, matching the repo's existing
@@ -1000,6 +1015,19 @@ count** — chunks × per-chunk cost, split by gated and gateless — and gets c
 before the developer walks away. This is the one place the spend is large enough that a surprise
 would be unacceptable.
 
+**The confirmation presents the ordered, costed list — not a single total.** Because the matrix has
+already projected every chunk's gate mode, the run can show each stale chunk in sweep order with its
+own projected cost and a running total, rather than one aggregate number to accept or decline. That
+is a better prompt whether or not a bound was passed: it lets the developer see where the cost
+actually sits, and it makes "take the first three" a visible option at the moment of the decision
+instead of something they must have known to ask for on the command line.
+
+An explicit `--stale <N>` or `--max-dispatches <D>` truncates the list **before** the confirmation,
+so the developer confirms the bounded cost, not the full one. The bound never silently drops
+chunks: the confirmation names how many stale chunks were excluded by it, and excluded chunks keep
+their existing ledger state — they were not reviewed, so nothing about them changes, and they
+remain stale for the next sweep.
+
 The projection is a **ceiling rather than a forecast**, on two grounds that both point downward:
 early convergence exits before the round cap, and an aborted chunk stops paying. One thing can push
 a chunk *above* its line — a cross-chunk regression binding a later chunk's gate as gateless where
@@ -1032,6 +1060,34 @@ stale. Review debt is marked paid only if the work actually landed. The `INDEX.m
 it for the same reason. Both writes and their commit are owned by `chunk-reviews`, not by
 `burndown-reviews` (§4 § Termination and finishing), and share a commit with the advisor's backlog
 append (§6).
+
+### Unresolved findings are persisted, not only printed
+
+`{n} unresolved` in the ledger line is a count. The findings behind it are written to
+`docs/superpowers/chunks/<name>.unresolved.md`, **committed on the branch in the same commit as the
+ledger line**, and rewritten in full on each review of that chunk (the file is a current-state
+record, not an append log — a finding fixed by a later review should stop appearing).
+
+Each entry carries the same fields §9 item 4 reports: the `reason` discriminator, the claim, and —
+for `reason: escalated` — the orchestrator's uncertainty, its recommendation, and the rounds it was
+escalated in. A review that ends with nothing unresolved **deletes** the file if it exists, so the
+file's presence is itself the signal.
+
+This exists because without it the ledger actively misleads. §9 names `unresolved[]` and the
+residual as the only things the developer must act on manually, and the run then delivers both as
+terminal output in a session the developer was — by design — not watching. Everything else durable
+this run produces is committed: the fixes, the ledger line, the `INDEX.md` row, the advisor's
+backlog append. The one category that needs a human was the one category that evaporated with the
+scrollback. Worse, a chunk that leaves eight escalated findings still writes `converged r2` and
+drops off the stale list, so the debt system reports that subsystem as paid up while the debt sits
+in a transcript nobody kept. A per-chunk file makes "what did the last review leave undone?"
+answerable months later, and it is what lets the zero-dispatch print surface a chunk carrying old
+unresolved debt alongside its commit drift.
+
+**Deliberately not in scope here:** routing these into the product backlog's triage/promote
+lifecycle. Reviewer-origin defects and advisor-origin product ideas plausibly want distinct
+lifecycles rather than one list, and that is a design question of its own. Persisting on the branch
+is the prerequisite either way, and is the part that makes the ledger honest.
 
 ---
 
@@ -1268,7 +1324,11 @@ On termination the run emits:
 4. The **`unresolved[]` list** — everything the run could not settle, each entry labelled with its
    `reason` and carrying the fields that reason requires, per §4's table, which also governs how
    each is merged or deduped across rounds and which entries a later round retires. This and the
-   residual are the only things the developer must act on manually.
+   residual are the only things the developer must act on manually — **and for that reason both are
+   also persisted to `docs/superpowers/chunks/<name>.unresolved.md` and committed on the branch
+   (§5), not merely printed.** The report is a convenience for a developer who happens to be
+   watching; the committed file is what the design actually relies on, since by construction nobody
+   was.
 5. Any **calibration warning** from the high-escalation-rate check, in place of its pause.
 6. For a sweep: the **baseline matrix** and any **cross-chunk regression** it detected, plus every
    **aborted chunk** with its abort reason and last accepted round SHA.
