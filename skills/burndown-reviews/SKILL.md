@@ -9,7 +9,7 @@ description: "Multi-model subagent review loop run at superpowers checkpoints. D
 
 Run a bounded multi-model subagent review loop on an artifact (spec, plan, or working tree). Burn down findings round by round until the artifact is clean or the round cap is hit. Pause to escalate only when the orchestrator (you, main Claude) disagrees with a reviewer's finding — solo findings are normal output.
 
-**Announce at start:** "Running burndown-reviews on the {stage} artifact."
+**Announce at start — but only after the stage gate passes:** "Running burndown-reviews on the {stage} artifact." Run the stage gate in § "Loop execution" **first**. A gated-out pass must not announce that it is running and then immediately report that it isn't; on a skip, emit only the one-line skip notice.
 
 ## Inputs (provided by the parent skill at invocation)
 
@@ -30,9 +30,11 @@ Run a bounded multi-model subagent review loop on an artifact (spec, plan, or wo
 
 ## Configuration
 
-This skill reads five config keys from `resolved_config` **at loop start, before the stage gate**:
-`reviewer-a`, `reviewer-b` and `fixer` (from the config's `## models` table), and
-`burndown.rounds` and `burndown.stages` (from `## limits`).
+This skill reads five config keys from `resolved_config`, each at its use site: `burndown.stages`
+at the stage gate (first, before anything else runs), then `burndown.rounds` and `fixer` at loop
+initialization, and `reviewer-a` / `reviewer-b` at each reviewer dispatch. `reviewer-a`,
+`reviewer-b` and `fixer` come from the config's `## models` table; `burndown.rounds` and
+`burndown.stages` from `## limits`. A gated-out pass never touches the model keys.
 
 It owns them **for the burndown pass**; `reviewer-a` / `reviewer-b` are also read by other
 skills at their own escalation-panel dispatches, so ownership here is not exclusive.
@@ -49,17 +51,20 @@ Model names, the round cap, and stage gating in the 2026-05-04 spec predate the 
 configuration surface (see `docs/superpowers/specs/2026-07-26-configurable-models-and-limits-design.md`);
 this skill file is authoritative over **the 2026-05-04 spec** for **all three** — model selection
 (reviewer roles, fixer role, any model-override behavior), **round count** (`burndown.rounds`
-replaces its 7-round pseudocode), and **stage gating** (which that spec does not contemplate) —
-including where its pseudocode, its dispatch table, its user-voice fixer-override feature, **and
-its § Non-goals** say otherwise. That § Non-goals entry is the broadest conflict and the one most
+replaces its 7-round pseudocode), **stage gating** (which that spec does not contemplate), and
+**the trajectory report's columns** (this file's thirteen supersede that spec's ten — the three
+spend columns did not exist when it was written) — including where its pseudocode, its dispatch
+table, its trajectory-report contract, its user-voice fixer-override feature, **and its
+§ Non-goals** say otherwise. That § Non-goals entry is the broadest conflict and the one most
 likely to mislead: it rejects "configuration files, env vars, or `settings.json` keys" outright,
 declaring tuning to be by user voice only. It is superseded. Configuration is now the mechanism;
 user voice still overrides it per run, in both directions.
 
 ## Loop execution
 
-**Stage gate (before anything else).** Resolve `burndown.stages` from `resolved_config` and
-combine it with `burndown_intent`:
+**Stage gate — run this before the Announce, before initialization, before anything else.** Read
+`burndown.stages` from `resolved_config` (read, never re-resolve — see § Inputs) and combine it
+with `burndown_intent`:
 
 | | stage listed in `burndown.stages` | stage not listed |
 |---|---|---|
@@ -141,7 +146,7 @@ On every termination, emit a markdown table to the user with these columns:
 
 - Round | Findings | H | M | L | nit | Applied | Override | Escalated (kept/skipped) | Deferred | Dispatches | Wall | Tokens
 
-Plus a Σ totals row. Inventory-pass rows show Findings + severity breakdown only (the judge/fix columns are blank because the inventory pass doesn't judge or fix). See the spec for an example.
+Plus a Σ totals row. Inventory-pass rows show Findings + severity breakdown only (the judge/fix columns are blank because the inventory pass doesn't judge or fix). The 2026-05-04 spec has a worked example, but **its ten-column layout predates the three spend columns** — take the column list here as authoritative and read that example for shape only.
 
 The three spend columns come from each dispatch's usage block (`subagent_tokens`,
 `duration_ms`); the Σ totals row carries them too. If a build stops returning that block, emit
