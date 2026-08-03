@@ -14,7 +14,7 @@
 
 ## RESUME STATE — read this first
 
-**Tasks 1, 2 and 3 are DONE, committed, and passed both review stages. Start at Task 4.**
+**Tasks 1, 2, 3 and 13 are DONE, committed, and passed both review stages. Start at Task 4.**
 Their steps are ticked `- [x]` below. Do not re-run them.
 
 | Task | State | Commits |
@@ -22,7 +22,16 @@ Their steps are ticked `- [x]` below. Do not re-run them.
 | 1 — Config surface | done | `b6a6309`, `ed5cf5f`, `436a47c` |
 | 2 — Skill data layer | done | `8158216`, `e4a1f92`, `7fd3c1a`, `f0fa568` |
 | 3 — Ranking | done | `a813271`, `e90c1b9`, `518d2be`, `de419a7` |
-| 4–14 | not started | — |
+| 13 — Mechanical fixtures | done, **out of order** | `627d912` |
+| 4–12, 14 | not started | — |
+
+**Task 13 was pulled forward, deliberately.** It asserts only Task 2's committed content
+(the three `SKILL.md` pins) plus fixtures it builds itself, so it had no dependency on
+Tasks 4–12. Running it early tested the inbound pipeline — the fragment already found
+defective twice — against 346 stable lines instead of against the same pipeline buried
+under five more sections. It is now a live regression guard for Tasks 4–8: `run-fixture-tests.sh`
+fails if an editing pass reworks `show-toplevel`, `[ -n "$R" ]` or the `sed` normalisation out
+of the skill. **Run it after every commit in Tasks 4–8** — it costs nothing.
 
 `skills/backlog/SKILL.md` is at 346 lines with seven sections, ending at `## Ranking`.
 Tasks 4–8 append to it in order.
@@ -1700,7 +1709,7 @@ declines expire. And a set-difference that parses the whole index file swallows 
 rows, which is the very bug the skill's parse-boundary rule is written to prevent. Both are fixed
 below; do not simplify them back.
 
-- [ ] **Step 1: Build the inbound fixture tree**
+- [x] **Step 1: Build the inbound fixture tree**
 
 ```bash
 mkdir -p tests/backlog/fixtures/inbound/docs/superpowers/specs
@@ -1740,7 +1749,7 @@ This tree pins all four counting rules at once: `alpha-design.md` is cited twice
 nowhere else, so it must count **0** — if the registry exclusion is wrong it would count 1 and the
 orphan block would never fire.
 
-- [ ] **Step 2: Write the failing test runner**
+- [x] **Step 2: Write the failing test runner**
 
 Create `tests/backlog/run-fixture-tests.sh`:
 
@@ -1912,7 +1921,7 @@ exit $fail
 chmod +x tests/backlog/run-fixture-tests.sh
 ```
 
-- [ ] **Step 3: Run it to verify it fails on the missing reconcile fixture**
+- [x] **Step 3: Run it to verify it fails on the missing reconcile fixture**
 
 Run: `./tests/backlog/run-fixture-tests.sh`
 
@@ -1934,7 +1943,7 @@ missing fixture: `git hash-object` on a nonexistent path yields the empty string
 literal parsed out of a nonexistent index file is also empty, so `"" = ""` reports `ok:` for a check
 that never ran. `stderr` noise from the failed `cd` and `git hash-object` is expected here.
 
-- [ ] **Step 4: Build the reconcile fixture**
+- [x] **Step 4: Build the reconcile fixture**
 
 ```bash
 mkdir -p tests/backlog/fixtures/reconcile/docs/superpowers
@@ -1983,12 +1992,12 @@ Note that `README.opencode.md` is simultaneously on disk, unindexed, **and** dec
 real steady state after a user says no once — the reconcile set difference still reports it as
 unindexed, and it is the fingerprint check, not the set difference, that suppresses the re-offer.
 
-- [ ] **Step 5: Run it to verify it passes**
+- [x] **Step 5: Run it to verify it passes**
 
 Run: `./tests/backlog/run-fixture-tests.sh`
 Expected: every line `ok:`, exit status 0.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add tests/backlog/
