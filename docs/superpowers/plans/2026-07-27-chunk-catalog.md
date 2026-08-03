@@ -16,6 +16,8 @@ This is **plan 1 of 3** against `docs/superpowers/specs/2026-07-27-post-hoc-chun
 
 **In scope:** §2 entire **except** the gitignore remediation (deferred below, since it exists only to precede a worktree this plan does not cut) — discovery, partition, glob dialect, exclusions, chunk names, catalog files, approval, re-cataloging, splits/merges; §3's charter template and § Generation; §4's staleness predicate and sort key **only** as the print consumes them; §1's invocation grammar, name rule and catalog-lookup rule; §7's `research-delegate` row edit.
 
+**New scope this plan now owns, beyond the spec: the zero-dispatch `catalog --reindex` invocation** (Task 11). The spec writes `INDEX.md` at exactly two moments — catalog approval, which costs a dispatch, and a chunk review, which this build does not have. But charters are plain markdown the developer is invited to own, and every per-chunk figure the print shows is read from them. So the moment a developer hand-edits a charter's `paths:`, the print's consistency check 2 fires on every subsequent run, and without this invocation the only way to clear it is to spend a dispatch re-cataloging the whole repo non-deterministically — risking a different and worse answer for every other chunk. `--reindex` regenerates `INDEX.md` by the derivation § INDEX.md already states in full: no model reasoning (the derivation is mechanical), no approval (nothing is invented that the developer did not write), no dispatch. It is the print's posture minus the read-only constraint, and it gives the print's own consistency-check failure messages an actionable fix that is not "spend a dispatch".
+
 **Explicitly out of scope — plans 2 and 3:**
 
 | deferred | belongs to | why not here |
@@ -28,6 +30,7 @@ This is **plan 1 of 3** against `docs/superpowers/specs/2026-07-27-post-hoc-chun
 | `--stale` sweep, baseline matrix, confirmation, bounds, aborts | plan 3 | |
 | All eleven `skills/product-advisor/SKILL.md` and six `agents/product-advisor.md` edits, §6 entire | plan 3 | |
 | `reviewer-a` row edit in `config/spandapowers.md` | plan 2 | It names the gateless verify gate, which does not exist yet. |
+| A **live `unassigned` coverage count** — recomputing the file-level partition at print or `--reindex` time | backlog **PB-0022** | Named so it is not read as an omission from `--reindex`. Recomputing that list means walking the tree and running the file-level partition, which is discovery's job and part of what approval covers. `--reindex` carries the existing list through verbatim instead; the print omits it when there is no index to carry it from. |
 | The `RELEASE-NOTES.md` entry and the `scripts/bump-version.sh` version bump | plan 3 | Deliberate, not an oversight — the three predecessor plans each ship one (`2026-07-24-product-advisor.md` Task 10, `2026-07-24-self-actuating-backlog.md` Task 9, `2026-07-27-configurable-models-and-limits.md` Task 21) and this one does not. This build's review invocations are **stubbed**, so a release entry announcing chunk reviews would advertise a half-feature. The entry should describe chunk reviews once they actually review; plan 3 ships it, covering all three plans' work in one announcement. |
 
 **What "done" looks like:** a developer runs `/spandapowers:chunk-reviews catalog`, approves a proposed partition of this repo into 8–12 charters, and can then run `/spandapowers:chunk-reviews` at any time to see which chunks have drifted — all before a single reviewer dispatch exists.
@@ -38,7 +41,7 @@ This is **plan 1 of 3** against `docs/superpowers/specs/2026-07-27-post-hoc-chun
 
 | file | responsibility |
 |---|---|
-| `skills/chunk-reviews/SKILL.md` | **create.** The whole skill: config resolution, invocation dispatch, catalog invariants, discovery, approval, print, re-catalog. |
+| `skills/chunk-reviews/SKILL.md` | **create.** The whole skill: config resolution, invocation dispatch, catalog invariants, discovery, approval, print, re-catalog, reindex. |
 | `commands/chunk-reviews.md` | **create.** Slash-command entry point; invokes the skill and nothing else, per the `commands/product-advisor.md` pattern. |
 | `config/spandapowers.md` | **modify.** One row edit: `research-delegate` gains the discovery firing site. |
 | `tests/chunk-reviews/structure.test.sh` | **create.** Zero-dependency POSIX shell assertions that each required edit landed. Runnable in CI-free form, like `tests/brainstorm-server/windows-lifecycle.test.sh`. |
@@ -131,6 +134,7 @@ Invoke the `spandapowers:chunk-reviews` skill, passing the argument verbatim.
 |---|---|
 | *(none)* | Print the catalog with staleness. Reads only; **zero dispatches**. |
 | `catalog` | Run or re-run auto-discovery, then present the catalog and every drafted charter for approval. **One dispatch.** |
+| `catalog --reindex` | Regenerate `docs/superpowers/chunks/INDEX.md` from the approved charters. Touches no charter, proposes nothing, asks nothing; **zero dispatches**. |
 | `<name>` | Review the named chunk. *(not yet implemented — catalog-only build)* |
 | `--stale`, `--stale <N>`, `--stale --max-dispatches <D>` | Review stale chunks, bounded. *(not yet implemented — catalog-only build)* |
 
@@ -222,6 +226,7 @@ built — see § Invocations.
 |---|---|---|
 | *(no args)* | print the catalog with staleness | **zero dispatches** |
 | `catalog` | run or re-run auto-discovery, then approve | 1 |
+| `catalog --reindex` | regenerate the generated index from the approved charters | **zero dispatches** |
 | `<name>` | review one chunk | *not yet implemented* |
 | `--stale`, `--stale <N>`, `--stale --max-dispatches <D>` | review stale chunks, bounded | *not yet implemented* |
 
@@ -256,7 +261,8 @@ cataloging operation, and cataloging is what carries the developer's approval. T
 1. **Resolve config** (§ Run-start config resolution) — every invocation, including the print.
 2. **Route** on the argument, per the table above.
 3. For `catalog`: § Discovery → § Approval.
-4. For the bare print: § The staleness print.
+4. For `catalog --reindex`: § Reindexing. No discovery, no approval prompt, no dispatch.
+5. For the bare print: § The staleness print.
 ````
 
 Leave the file ending there for now; later tasks append the referenced sections.
@@ -894,7 +900,8 @@ git commit -m "docs(chunks): catalog <N> chunks"
 
 **`git add` names that directory and nothing else**, so a **dirty main tree** at kickoff is
 **tolerated, not a precondition failure**. The run never stages the developer's unrelated work in
-flight. This is the only main-tree write this build performs, ever.
+flight. This approval and § Reindexing are the only main-tree writes this build performs, and both
+are scoped to that one directory by this exact `git add`.
 
 Never use `git commit -a` here. It would stage exactly the in-flight work the paragraph above just
 declared safe to hold.
@@ -930,10 +937,11 @@ Generated by `/spandapowers:chunk-reviews catalog`. Do not hand-edit.
 
 `last reviewed` reads `never` for a charter with an empty `## Review history`.
 
-**`INDEX.md` is written at exactly two moments**, each already owning a commit: here, at catalog
+**`INDEX.md` is written at exactly three moments**, each already owning a commit: here, at catalog
 approval in the main tree — which includes a *re*-catalog approval, where it is regenerated in full
-per § Re-cataloging; and later, by a chunk review rewriting its own row on its branch. The print
-never writes it — see § The staleness print.
+per § Re-cataloging; by `catalog --reindex`, which performs that same regeneration on its own and
+touches nothing else (§ Reindexing); and later, by a chunk review rewriting its own row on its
+branch. The print never writes it — see § The staleness print.
 ````
 
 - [ ] **Step 4: Run test to verify it passes**
@@ -1110,7 +1118,15 @@ nothing and commits nothing.
 
 A read-only command that writes is a trap, and a zero-dispatch print that dirties the developer's
 tree is worse than no print. In particular: if `INDEX.md` is missing, stale or inconsistent with the
-charters, **say so and name `catalog` as the fix** — do not quietly regenerate it.
+charters, **say so and name `catalog --reindex` as the fix** — do not quietly regenerate it.
+
+**Name `catalog --reindex`, not plain `catalog`, whenever the mismatch is index-vs-charter.** The
+charters are already right in that case and only the derived file is behind, so the zero-dispatch
+regeneration in § Reindexing is the entire fix, and naming `catalog` instead would charge a dispatch
+and a whole-repo re-partition for a file that can be rebuilt mechanically. Reserve plain `catalog`
+for a genuine re-partition — a file that should move between chunks, a chunk that should split — and
+for the one thing `--reindex` cannot restore: the `## Unassigned` list, which it carries through
+rather than recomputes.
 
 **Every figure the print shows is read from the charters**, never from `INDEX.md`. `INDEX.md` is
 read only so it can be compared against them, and when the two disagree the charter is what gets
@@ -1151,6 +1167,11 @@ consequences, both deliberate:
 Report the **first** mismatch, naming the chunk and which of the four failed, then carry on
 printing from the charters. One named mismatch is actionable; enumerating every downstream
 consequence of one skipped re-catalog is not.
+
+**Name the fix with the mismatch.** Checks 1–3 are index-vs-charter mismatches that the mechanical
+regeneration resolves outright, so name `catalog --reindex`. Check 4 is the exception: the
+`## Unassigned` list is not derivable from the charters and `--reindex` carries it through
+unchanged, so a stale one needs a full `catalog`.
 
 Procedure:
 
@@ -1334,6 +1355,11 @@ consistency check 1 (the table's name set versus the `<name>.md` files beside it
 next print, against a catalog the developer approved seconds earlier. The print cannot repair it
 either: it never writes.
 
+**`catalog --reindex` performs this same derivation standalone** — no discovery dispatch, no
+approval prompt, the index and nothing else (§ Reindexing). The two differ only in why they run: a
+re-catalog regenerates the index because the approved partition changed underneath it, `--reindex`
+because a charter was edited by hand and the derived file fell behind.
+
 The commit is path-scoped exactly as § Approval specifies, and covers the charter writes, the
 deletions and the regenerated `INDEX.md` together.
 ````
@@ -1353,7 +1379,120 @@ git commit -m "feat(chunk-reviews): re-cataloging, splits, merges, ledger inheri
 
 ---
 
-## Task 11: Name the discovery firing site in the config docs
+## Task 11: The zero-dispatch standalone reindex
+
+**Files:**
+- Modify: `skills/chunk-reviews/SKILL.md`
+- Modify: `tests/chunk-reviews/structure.test.sh`
+
+Reindexing is catalog maintenance, which is why it lands immediately after § Re-cataloging: it is
+the same `INDEX.md` derivation that section already performs, unbundled from the dispatch, the
+proposal and the approval prompt.
+
+- [ ] **Step 1: Write the failing test**
+
+Append before the summary block:
+
+```sh
+# --- Task 11: standalone reindex -------------------------------------------
+assert_grep "skills/chunk-reviews/SKILL.md" 'regenerates `INDEX\.md` from the charters on disk' \
+  "reindex is defined as a standalone regeneration of the index"
+assert_grep "skills/chunk-reviews/SKILL.md" 'writes `INDEX\.md` and never a charter' \
+  "reindex writes only the derived index, never a charter"
+```
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `sh tests/chunk-reviews/structure.test.sh`
+
+Expected: FAIL — two new `NOT OK` lines.
+
+Both patterns are pinned to sentences only Step 3 below writes, checked by inspection against every
+earlier task's Step 3 the way earlier rounds did — a pre-satisfied assertion is a defect this plan
+has already been burned by three times. The three places `--reindex` reaches `SKILL.md` before this
+task all use different wording on purpose: Task 2's § Invocations row reads `regenerate the
+generated index from the approved charters` (no trailing `-s`, no `on disk`), Task 8's § INDEX.md
+says `performs that same regeneration on its own`, and Task 10 says `performs this same derivation
+standalone`. Neither `charters on disk` nor `never a charter` appears anywhere in Tasks 1–10, so
+both assertions genuinely fail here.
+
+- [ ] **Step 3: Append the section**
+
+Append to `skills/chunk-reviews/SKILL.md`:
+
+````markdown
+## Reindexing
+
+`catalog --reindex` **regenerates `INDEX.md` from the charters on disk and does nothing else.** No
+discovery, no proposal, no approval prompt, and **zero dispatches** — it is § The staleness print's
+posture minus the read-only constraint.
+
+It exists because both of § INDEX.md's other two writing moments are out of reach when the index
+falls behind. Catalog approval costs a dispatch, and a chunk review does not exist in this build.
+But charters are plain markdown the developer is invited to own, and § The staleness print reads
+every per-chunk figure from them — so the moment a developer hand-edits a charter's `paths:`,
+consistency check 2 fires on every subsequent print, and the only other way to clear it is to spend
+a dispatch re-cataloging the whole repo, a non-deterministic pass that can return a different and
+worse answer for every *other* chunk. This invocation needs no model reasoning, because the
+derivation below is entirely mechanical and § INDEX.md already states it in full; and it needs no
+approval, because it invents nothing the developer did not already write.
+
+**The derivation is § INDEX.md's, unchanged.** Read every `<name>.md` in
+`docs/superpowers/chunks/` (`INDEX.md` itself excluded) and emit one row per charter: the name, the
+`paths:` globs under § Catalog invariants' comma-splitting and trimming, the one-line purpose, and
+the last-reviewed SHA and date taken from that charter's last `## Review history` line by
+§ Staleness's rule — `never` when the history has no entries. No staleness figure is written, for
+the reason § INDEX.md gives.
+
+**Order the rows alphabetically by chunk name.** Nothing else pins the order, and a regeneration
+whose row order depends on directory-read order would differ from run to run — which would make the
+byte-comparison below fire on every invocation and turn a no-op into a commit. Alphabetical is
+chosen only because it is total and stable; the one visible consequence is that a first `--reindex`
+over an index whose rows were written in some other order reorders them once, which is a diff the
+developer can read at a glance.
+
+**It writes `INDEX.md` and never a charter.** The charters are the source of truth and the index is
+derived from them, so the arrow points one way only. **If any charter is malformed** — an
+unparseable `paths:` line, a missing required field, a last history line failing § Staleness's
+four-field grammar — **report it, naming the charter and what is wrong, and write nothing at all.**
+Do not guess, and do not emit a partial index: guessing would put content into a generated file that
+no charter supports, and a partial index is a worse lie than the stale one it replaced.
+
+**The `## Unassigned` list is carried through verbatim, not recomputed** — copied from the existing
+`INDEX.md` when one is present, and omitted with a named note when there is none. Recomputing it
+means walking the tree and running the file-level partition, which is discovery's job and part of
+what approval covers; that is the same reason § The staleness print gives for never guessing the
+list. So a stale unassigned list survives a reindex by design, and consistency check 4 is the check
+`--reindex` cannot answer.
+
+**The commit is path-scoped exactly as § Approval specifies:**
+
+```bash
+git add docs/superpowers/chunks/
+git commit -m "docs(chunks): reindex"
+```
+
+**Commit only if the file actually changed.** When the regenerated content is byte-identical to what
+is already on disk, write nothing, commit nothing, and say so. A maintenance command that
+manufactures an empty commit every time it runs is one developers stop running.
+````
+
+- [ ] **Step 4: Run test to verify it passes**
+
+Run: `sh tests/chunk-reviews/structure.test.sh`
+
+Expected: PASS — fifty-four `ok` lines.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add skills/chunk-reviews/SKILL.md tests/chunk-reviews/structure.test.sh
+git commit -m "feat(chunk-reviews): zero-dispatch standalone reindex"
+```
+
+---
+
+## Task 12: Name the discovery firing site in the config docs
 
 **Files:**
 - Modify: `config/spandapowers.md`
@@ -1367,7 +1506,7 @@ belong to plan 2 — both describe a loop that does not exist yet.
 Append before the summary block:
 
 ```sh
-# --- Task 11: config role documentation ------------------------------------
+# --- Task 12: config role documentation ------------------------------------
 assert_grep "config/spandapowers.md" 'chunk-catalog discovery' \
   "research-delegate row names the discovery firing site"
 ```
@@ -1399,7 +1538,7 @@ firing site for the role — the only one that is not a research spike.
 
 Run: `sh tests/chunk-reviews/structure.test.sh`
 
-Expected: PASS — fifty-three `ok` lines.
+Expected: PASS — fifty-five `ok` lines.
 
 - [ ] **Step 5: Commit**
 
@@ -1410,7 +1549,7 @@ git commit -m "docs(config): research-delegate also dispatches chunk-catalog dis
 
 ---
 
-## Task 12: Manual-verification procedures and fixtures
+## Task 13: Manual-verification procedures and fixtures
 
 **Files:**
 - Create: `tests/chunk-reviews/MANUAL-VERIFICATION.md`
@@ -1426,7 +1565,7 @@ git commit -m "docs(config): research-delegate also dispatches chunk-catalog dis
 Append before the summary block:
 
 ```sh
-# --- Task 12: manual verification ------------------------------------------
+# --- Task 13: manual verification ------------------------------------------
 assert_file "tests/chunk-reviews/MANUAL-VERIFICATION.md"
 assert_file "tests/chunk-reviews/fixtures/overlapping-globs-catalog.md"
 assert_file "tests/chunk-reviews/fixtures/split-proposal.md"
@@ -1747,7 +1886,7 @@ attempt a review or silently degrade to the print.
 ## Procedure 7: Re-catalog, split, and index regeneration (0 dispatches)
 
 § Scope puts re-cataloging, splits, merges and ledger inheritance **in scope**, and no other
-procedure reaches any of them: Procedure 1 is a first run, and Task 13 Step 2 deletes any existing
+procedure reaches any of them: Procedure 1 is a first run, and Task 14 Step 2 deletes any existing
 catalog precisely so that it stays one. This is the only behavioral coverage § Re-cataloging has.
 
 Using `fixtures/split-proposal.md` as both the existing catalog and the proposal, ask the model to
@@ -1778,13 +1917,58 @@ Expected:
 Regression if: any successor is described as an edit of the parent; either successor's history is
 empty or four-field; the index is left unregenerated or only partly updated; `sample-tools` is
 re-presented for approval; or the writes and the deletion are described as separate commits.
+
+## Procedure 8: `catalog --reindex` clears a hand-edit for free (0 dispatches)
+
+This is the only behavioral coverage § Reindexing has, and it is the reason the invocation exists:
+a hand-edited charter must be reconcilable without spending a dispatch.
+
+1. With a catalog present and a clean tree, hand-edit one charter's `paths:` line — append a real,
+   non-overlapping glob, e.g. ` , scripts/**` — then run `/spandapowers:chunk-reviews`.
+
+Expected: the print reports **consistency check 2** on that chunk and **names `catalog --reindex`**
+as the fix. Naming plain `catalog` is a regression: the charter is already right and only the
+derived file is behind.
+
+2. Run `/spandapowers:chunk-reviews catalog --reindex`.
+
+Expected: **zero dispatches**; `git show --stat HEAD` shows a `docs(chunks): reindex` commit
+touching **only** `docs/superpowers/chunks/INDEX.md`. Any charter in that commit is a regression —
+the index is derived from the charters, never the reverse. The `## Unassigned` list is **unchanged**,
+carried through rather than recomputed.
+
+3. Run `/spandapowers:chunk-reviews` again.
+
+Expected: **no consistency-check failure**, and the reindexed row shows the edited globs.
+
+4. Run `/spandapowers:chunk-reviews catalog --reindex` a second time, unchanged.
+
+Expected: it reports that the index is already current and **makes no commit** —
+`git log --oneline -1` still names the reindex commit from step 2. An empty commit here is a
+regression.
+
+5. Now break a charter: delete its `verify:` line entirely, and run `catalog --reindex` again.
+
+Expected: it **reports the malformed charter by name and writes nothing at all** — `git status
+--porcelain` is empty and `INDEX.md` is untouched. A partially-regenerated index, or one silently
+missing that chunk's row, is the regression this step exists to catch.
+
+6. Restore both edits and confirm the tree is clean:
+
+```bash
+git checkout -- docs/superpowers/chunks/
+git status --porcelain
+```
+
+Then drop the reindex commit if it is no longer wanted: `git reset --hard HEAD~1` — but only after
+confirming with `git log --oneline -2` that it is the reindex commit and nothing else.
 ````
 
 - [ ] **Step 4: Run test to verify it passes**
 
 Run: `sh tests/chunk-reviews/structure.test.sh`
 
-Expected: PASS — fifty-nine `ok` lines, `All assertions passed.`
+Expected: PASS — sixty-one `ok` lines, `All assertions passed.`
 
 - [ ] **Step 5: Commit**
 
@@ -1795,7 +1979,7 @@ git commit -m "test(chunk-reviews): manual verification procedures and fixtures"
 
 ---
 
-## Task 13: End-to-end check on this repo
+## Task 14: End-to-end check on this repo
 
 No new files. This task runs the plan's own acceptance criteria and fixes what it finds.
 
@@ -1830,7 +2014,7 @@ notes**, not in a commit message. This step makes no commit of its own — the o
 skill's own path-scoped `docs(chunks): catalog <N> chunks`, whose exact message § Approval fixes and
 Step 5 below verifies. Amending it to carry these figures would break that check.
 
-- [ ] **Step 3: Run Procedures 2–7**
+- [ ] **Step 3: Run Procedures 2–8**
 
 All are zero-dispatch. Fix any failure before proceeding; a failure here is a defect in the skill
 text, not in the procedure.
@@ -1847,7 +2031,13 @@ the first-run path — which means the acceptance run never touches § Re-catalo
 merges, ledger inheritance and index regeneration would ship on structural greps alone. Procedure 7
 is their only behavioral coverage. Likewise Procedure 3 steps 3–4 are the only coverage of the
 print's malformed-ledger and inherited-line branches, both of which a clean first-run catalog is
-structurally incapable of reaching.
+structurally incapable of reaching, and **Procedure 8 is the only coverage of § Reindexing** — the
+one invocation this plan adds beyond the spec, and the only one whose whole point is that it costs
+nothing.
+
+Procedure 8 runs last of the eight because it needs the real catalog Step 2 produced, and it leaves
+one extra commit behind — its final step says how to drop it. Do so before Step 4, which expects a
+clean tree.
 
 - [ ] **Step 4: Confirm the catalog is committed and the tree is clean**
 
@@ -1887,6 +2077,12 @@ Before calling this plan done:
 - [ ] A proposed split retires the parent charter, writes both successors with the inherited
       five-field history line, and regenerates `INDEX.md` in full — all in one path-scoped commit
       (Procedure 7)
+- [ ] `/spandapowers:chunk-reviews catalog --reindex` costs zero dispatches, rewrites only
+      `INDEX.md` and no charter, clears a hand-edited charter's consistency-check failure, makes no
+      commit when the index is already current, and writes nothing at all when a charter is
+      malformed (Procedure 8)
+- [ ] The print names `catalog --reindex` — not plain `catalog` — as the fix for an index-vs-charter
+      mismatch (Procedure 8 step 1)
 - [ ] The catalog commit touches only `docs/superpowers/chunks/`
 - [ ] A dirty main tree at catalog time is not staged
 - [ ] An uncataloged name is refused without a dispatch
