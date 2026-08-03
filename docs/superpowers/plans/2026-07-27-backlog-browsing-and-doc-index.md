@@ -12,6 +12,41 @@
 
 ---
 
+## RESUME STATE — read this first
+
+**Tasks 1, 2 and 3 are DONE, committed, and passed both review stages. Start at Task 4.**
+Their steps are ticked `- [x]` below. Do not re-run them.
+
+| Task | State | Commits |
+|---|---|---|
+| 1 — Config surface | done | `b6a6309`, `ed5cf5f`, `436a47c` |
+| 2 — Skill data layer | done | `8158216`, `e4a1f92`, `7fd3c1a`, `f0fa568` |
+| 3 — Ranking | done | `a813271`, `e90c1b9`, `518d2be`, `de419a7` |
+| 4–14 | not started | — |
+
+`skills/backlog/SKILL.md` is at 346 lines with seven sections, ending at `## Ranking`.
+Tasks 4–8 append to it in order.
+
+**The spec was amended during implementation.** Tasks 2 and 3 uncovered four defects in
+spec-pinned content; the fixes were applied to the skill, the spec and this plan together. The
+spec is still authoritative — it is simply now correct where it was not.
+
+**One instruction changed the defect yield more than anything else, so keep it:**
+*if a task's content contains a shell command or any executable fragment, RUN IT against a
+fixture with a known answer before committing it.* Every defect that mattered was found by
+running something; none were found by reading. Ten rounds of document review passed a pipeline
+that silently no-ops, a guard clause that never fires, an age command with no repo-root pin, and
+an ordering chain whose first two keys are absent from live data.
+
+**Known hazard for Tasks 4–8:** they all append to one file. A whole-section splice will clobber
+concurrent line edits elsewhere in that file — this happened once and was caught on self-review.
+Rebase onto in-flight edits rather than re-splicing.
+
+**Tasks 11 and 12 edit `skills/brainstorming/SKILL.md` and `skills/writing-plans/SKILL.md`** —
+the skills the Superpowers workflow itself runs under. Get human eyes on those before they land.
+
+---
+
 ## What this plan does NOT create
 
 Do not create `docs/superpowers/doc-index.md`. Spec § "Error handling": a missing index is treated as empty and **reconcile offers to create it**; it is never scaffolded empty. Creating it as part of implementation would ship an empty file that the very first `/backlog` invocation is specified to offer to populate.
@@ -60,7 +95,7 @@ Task 13 builds the first group. Task 14 builds the second. The spec's tier-1 bul
 - Modify: `config/spandapowers.md`
 - Modify: `commands/config.md`
 
-- [ ] **Step 1: Write the failing check**
+- [x] **Step 1: Write the failing check**
 
 Create `tests/backlog/check-config-rows.sh`:
 
@@ -93,14 +128,14 @@ exit $fail
 chmod +x tests/backlog/check-config-rows.sh
 ```
 
-- [ ] **Step 2: Run it to verify it fails**
+- [x] **Step 2: Run it to verify it fails**
 
 Run: `./tests/backlog/check-config-rows.sh`
 Expected: the five `config/spandapowers.md` checks all `FAIL:`, exit status 1. The
 `commands/config.md` pointer check may already pass if that file happens to name the table — its
 job is to stop a future engineer re-introducing an enumerated copy, not to fail first.
 
-- [ ] **Step 3: Add the two rows to the `limits` table**
+- [x] **Step 3: Add the two rows to the `limits` table**
 
 In `config/spandapowers.md` § `## limits`, extend the existing table so it reads:
 
@@ -115,7 +150,7 @@ In `config/spandapowers.md` § `## limits`, extend the existing table so it read
 | backlog_registration | enabled        |
 ```
 
-- [ ] **Step 4: Add the per-key prose**
+- [x] **Step 4: Add the per-key prose**
 
 After the `workflow_escalation` paragraph in the same section, add:
 
@@ -138,7 +173,7 @@ prompt fires on a strong topic match.
 `quiet` exists so that being annoyed by the prompt does not cost you the index.
 ```
 
-- [ ] **Step 5: Add the two `Recognized values` rows**
+- [x] **Step 5: Add the two `Recognized values` rows**
 
 In `config/spandapowers.md` § `### Recognized values`, extend the table:
 
@@ -147,7 +182,7 @@ In `config/spandapowers.md` § `### Recognized values`, extend the table:
 | `backlog_registration` | exactly `enabled`, `quiet`, or `disabled` |
 ```
 
-- [ ] **Step 6: Update the scaffold list**
+- [x] **Step 6: Update the scaffold list**
 
 In `commands/config.md`, in the section describing the `scaffold` argument, after the existing
 description, add:
@@ -170,17 +205,17 @@ without listing them, so there is exactly one list to keep true. A second, hand-
 would drift the next time a config row is added — including the two rows this very task adds. The
 spec's touch point 4 is satisfied by making the pointer explicit, not by duplicating the list.
 
-- [ ] **Step 7: Run the check to verify it passes**
+- [x] **Step 7: Run the check to verify it passes**
 
 Run: `./tests/backlog/check-config-rows.sh`
 Expected: six `ok:` lines, exit status 0.
 
-- [ ] **Step 8: Verify the dispatch arithmetic is untouched**
+- [x] **Step 8: Verify the dispatch arithmetic is untouched**
 
 Run: `grep -n '72' commands/config.md`
 Expected: the existing `= **72**` line and its exclusion note, unchanged. Spec § "Configuration": this feature adds zero dispatches, so the figure must not move.
 
-- [ ] **Step 9: Commit**
+- [x] **Step 9: Commit**
 
 ```bash
 git add config/spandapowers.md commands/config.md tests/backlog/check-config-rows.sh
@@ -194,7 +229,7 @@ git commit -m "feat(config): backlog_surfacing and backlog_registration rows"
 **Files:**
 - Create: `skills/backlog/SKILL.md`
 
-- [ ] **Step 1: Write the frontmatter and overview**
+- [x] **Step 1: Write the frontmatter and overview**
 
 ```markdown
 ---
@@ -250,7 +285,7 @@ from a user sentence. Do not rewrite the description into a mode summary; the tr
 what makes both the `/backlog` route and the plain-language route ("show me the backlog") reach it,
 which is the affordance Task 9 relies on for harnesses that ship no `commands/` directory.
 
-- [ ] **Step 2: Write the index schema section**
+- [x] **Step 2: Write the index schema section**
 
 Append:
 
@@ -301,7 +336,7 @@ recorded one line per document.
 same discipline `product-advisor` applies to `current_date`.
 ````
 
-- [ ] **Step 3: Write the `## Declined` block section**
+- [x] **Step 3: Write the `## Declined` block section**
 
 Append:
 
@@ -349,7 +384,7 @@ ignored with one warning. Rows below `## Declined` are parsed under the declined
 as a malformed index line and warns every single time.
 ````
 
-- [ ] **Step 4: Write the indexable-set and inbound-count section**
+- [x] **Step 4: Write the indexable-set and inbound-count section**
 
 Append:
 
@@ -421,7 +456,7 @@ abandonment** — which is exactly why the `checked` action exists: the user, no
 whether a document is still live.
 ````
 
-- [ ] **Step 5: Verify the structure**
+- [x] **Step 5: Verify the structure**
 
 Run:
 ```bash
@@ -432,7 +467,7 @@ grep -n 'show-toplevel' skills/backlog/SKILL.md
 ```
 Expected: at least 4 `##` headings; the registry-exclusion filter present; the parse-boundary rule present; the pinned repo-root invocation present.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add skills/backlog/SKILL.md
@@ -446,7 +481,7 @@ git commit -m "feat(backlog): index schema, declined block, inbound counting"
 **Files:**
 - Modify: `skills/backlog/SKILL.md`
 
-- [ ] **Step 1: Append the ranking section**
+- [x] **Step 1: Append the ranking section**
 
 ````markdown
 ## Ranking
@@ -599,7 +634,7 @@ inflation § "Inbound reference count" warns about, visible in the feature's own
 numbers above are as-measured with this section in place, which is what makes them checkable.
 ````
 
-- [ ] **Step 2: Verify**
+- [x] **Step 2: Verify**
 
 Run each separately — the bare words `direct` and `related` occur throughout ordinary prose, so an
 alternation over them proves nothing:
@@ -613,7 +648,7 @@ grep -n 'items print before documents'  skills/backlog/SKILL.md
 Expected: exactly one hit from each command — the two band table rows, the totality statement, and
 the cross-noun rule.
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add skills/backlog/SKILL.md
