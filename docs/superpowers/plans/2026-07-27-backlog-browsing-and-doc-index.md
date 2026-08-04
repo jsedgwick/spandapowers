@@ -14,8 +14,8 @@
 
 ## RESUME STATE — read this first
 
-**Tasks 1, 2, 3 and 13 are DONE, committed, and passed both review stages. Start at Task 4.**
-Their steps are ticked `- [x]` below. Do not re-run them.
+**ALL 14 TASKS ARE DONE except two paid steps of Task 14. Final verification passed.**
+Every step is ticked `- [x]` below except those two. Do not re-run anything else.
 
 | Task | State | Commits |
 |---|---|---|
@@ -23,7 +23,28 @@ Their steps are ticked `- [x]` below. Do not re-run them.
 | 2 — Skill data layer | done | `8158216`, `e4a1f92`, `7fd3c1a`, `f0fa568` |
 | 3 — Ranking | done | `a813271`, `e90c1b9`, `518d2be`, `de419a7` |
 | 13 — Mechanical fixtures | done, **out of order** | `627d912` |
-| 4–12, 14 | not started | — |
+| — `--all` amendment | done | `f1cf5d7` |
+| 4 — Browse mode | done | `7471dba` |
+| 5 — Reconcile | done | `c391df1` |
+| 6 — Register | done | `bd724f5` |
+| 7 — Surface | done | `3544a6c` |
+| 8 — Write paths, errors | done | `9f51352` |
+| 9 — `/backlog` command | done | `a072d9f` |
+| 10 — `observed:` increment | done | `263a55c` |
+| 11 — brainstorming | done, human-reviewed | `800d842` |
+| 12 — writing-plans | done, human-reviewed | `fa692b8` |
+| 14 — Harness + live tests | **partial** | `a13753b` |
+
+**The only outstanding work is Task 14 Steps 2 and 5 — three headless sessions that cost real
+money and have NOT been run.** Everything else in Task 14 (the harness extension, the prompts, the
+README) is committed, and the extension was verified without spending a session: `bash -n`, the
+usage block, and the assertion logic against a synthetic `stream-json` log including a
+no-JSON-at-all case that proves the `|| true` on the `jq` pipe is load-bearing.
+`tests/backlog/live/README.md` states plainly that the three live tests are written and unexecuted.
+
+**Two plan defects were found by running things, and both are fixed above:** the `--all` flag
+carried four senses rather than one (`f1cf5d7`), and the final-verification backlog check asserted
+a condition that fails on correct work (`3f6caea`).
 
 **Task 13 was pulled forward, deliberately.** It asserts only Task 2's committed content
 (the three `SKILL.md` pins) plus fixtures it builds itself, so it had no dependency on
