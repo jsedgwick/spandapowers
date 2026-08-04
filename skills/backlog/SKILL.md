@@ -632,3 +632,86 @@ is markable by hand while browsing.
   unconditional with respect to those three omit conditions** and its trigger broadens from "`product-backlog.md` is dirty" to "any of the
   plan file, `doc-index.md`, or `product-backlog.md` is dirty", with the backlog folded in only if
   it too is dirty.
+
+## `surface` mode — at brainstorm run-start
+
+Runs **after** the existing `promoted-now` launch check resolves. Ordering matters: launching a
+promoted item changes the run's topic, and surfacing must match the topic the run actually proceeds
+with, not the abandoned one.
+
+Output is deliberately quiet — **at most 3 documents and 3 items**, relevance floor applied, printed
+as a short block rather than the full browse layout. **On no match it prints nothing at all.**
+
+`backlog_surfacing` is read from the `resolved_config` `brainstorming` passes in (§ "Modes"), never
+re-resolved here.
+
+### The item-link question
+
+```
+This looks like PB-0012 — link this brainstorm to it so the entry closes when the spec converges?
+```
+
+**One question, about one item — the same rule `register` applies to supersession.** `surface`
+returns up to 3 items and several can match at once. Ask about the **single strongest match only**;
+print the others as context and leave them alone. If you cannot separate two matches by strength,
+**ask about neither and say so in one line**. Linking a run to two items is not meaningful — the run
+produces one spec — and a run-start pause that repeats per match is the noise this is built to
+avoid.
+
+**On yes, nothing is written yet.** At run-start there is no context file to write into: it is
+created by the burndown pass at `brainstorming` step 8, and its name derives from the spec basename,
+which does not exist until step 6. Instead the yes **sets `PB-NNNN` in run state** — exactly what
+the existing `promoted-now` launch path already does when it carries `PB-NNNN` into the invocation.
+Nothing new is introduced; a second producer is added to a value the run already holds.
+
+The `Promoted-from: PB-NNNN` line is written later, by `brainstorming`, at context-file creation
+time. The three sites are in `skills/brainstorming/SKILL.md` — step 8 sub-step 1, step 10's
+context-file guard, and step 10's close-out flip. Missing any one silently loses the link.
+
+### The document-read offer
+
+Printing a path is not delivering the answer. A `hook` is ≤80 characters and document *contents*
+are never read for matching, so a printed row tells the run that a document is **about** its topic
+and cannot tell it that the document already **answered** its topic. In the worked example the user
+had written the document themselves — they did not need to be told it existed; the session needed
+its contents. So the document half of `surface` gets an action, mirroring the item half:
+
+```
+docs/ideas/listener-audio-grounding.md looks directly on topic — read it before we start?
+```
+
+**The same four constraints the item-link question carries, for the same reasons:**
+
+- **One offer, about one document.** The single strongest `direct`-band match only. Other matches
+  stay printed as bare paths.
+- **`direct` band only.** A `related` document is where a spurious read costs most — it is
+  adjacent, not answering — so `related` rows are never offered, only printed.
+- **Default no**, and on no the run proceeds with the path printed exactly as before.
+- **Non-interactive runs skip the offer** and print the paths, degrading exactly as `register`'s
+  supersession prompt does.
+
+On yes, **the host reads that one document** into the run before the brainstorm dialogue begins.
+Still zero dispatch — a host `Read`, not a `Task` call. The cost is bounded and legible: one
+document, only on a `direct` match, only when asked for. That is deliberately not the "read
+everything" the design rejects, and it is the difference between detecting prior art and delivering
+it.
+
+### Suppression, stated signal by signal
+
+The launch check's skip list is **not inherited wholesale**. Its carve-outs exist to stop
+launch-offer recursion, which has nothing to do with showing a document, and blanket inheritance
+would disable document surfacing on exactly the runs most likely to have a pre-written idea doc
+holding the answer.
+
+| Condition | Item-link question | Document surfacing |
+|---|---|---|
+| Downstream pipeline transition (spec → plan → impl) | skipped | skipped — the topic is already fixed and was surfaced against at its start |
+| Run carries `Promoted-from:` | **skipped** — already linked to an item | **still fires** — a promoted run needs the prior art most |
+| One-shot `resume-skip` marker | skipped | **still fires** — the marker suppresses one launch offer, not the run's context |
+| Non-interactive run (`claude -p`, cron) | **skipped** — nobody can answer it; note the skip in one line | **still fires** — printing is not asking |
+| `backlog_surfacing = disabled` | skipped | skipped |
+| `backlog_registration = disabled` | unaffected | unaffected |
+
+Only the fifth row is a whole-feature off switch. The rest are per-signal, because the two signals
+fail differently: **a redundant item-link question is noise; a withheld document is the failure this
+design exists to prevent.**

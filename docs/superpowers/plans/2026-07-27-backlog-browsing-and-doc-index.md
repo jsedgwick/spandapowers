@@ -1040,7 +1040,7 @@ git commit -m "feat(backlog): register mode, supersession prompt, chain exclusio
 **Files:**
 - Modify: `skills/backlog/SKILL.md`
 
-- [ ] **Step 1: Append the surface section**
+- [x] **Step 1: Append the surface section**
 
 ````markdown
 ## `surface` mode — at brainstorm run-start
@@ -1127,7 +1127,7 @@ fail differently: **a redundant item-link question is noise; a withheld document
 design exists to prevent.**
 ````
 
-- [ ] **Step 2: Verify**
+- [x] **Step 2: Verify**
 
 ```bash
 grep -nE 'sets .PB-NNNN. in run state|still fires|prints nothing at all' skills/backlog/SKILL.md
@@ -1135,7 +1135,7 @@ grep -nE 'sets .PB-NNNN. in run state|still fires|prints nothing at all' skills/
 Expected: the run-state rule, the three `still fires` rows of the per-signal table, and the
 silent-on-no-match rule all present.
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add skills/backlog/SKILL.md
