@@ -833,7 +833,7 @@ git commit -m "feat(backlog): browse mode, arguments, and output shapes"
 **Files:**
 - Modify: `skills/backlog/SKILL.md`
 
-- [ ] **Step 1: Append the reconcile section**
+- [x] **Step 1: Append the reconcile section**
 
 ````markdown
 ## `reconcile` mode — runs at every `/backlog` invocation
@@ -912,12 +912,12 @@ all at once remains available for anyone who wants it; declining entirely is alw
 the declined-path memory means the offer does not then nag.
 ````
 
-- [ ] **Step 2: Verify**
+- [x] **Step 2: Verify**
 
 Run: `grep -nE 'renamed\?|previously declined|ten documents at a time|never fires the supersession' skills/backlog/SKILL.md`
 Expected: all four rules present.
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add skills/backlog/SKILL.md

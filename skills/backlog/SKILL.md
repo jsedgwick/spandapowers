@@ -471,3 +471,78 @@ doing two jobs.
 `decision:`, `resolution:`) alongside the prose, with no modifier. Naming an entry is an explicit
 request for that entry, and the same reasoning that makes a `done` id look up without `--all` makes
 its history print without one.
+
+## `reconcile` mode — runs at every `/backlog` invocation
+
+An `ls` of indexable paths diffed against index paths. **No reads of indexed document *bodies***,
+so it runs unconditionally. Its one non-trivial cost is the decline check: one `git hash-object`
+per `## Declined` row of kind `unindexed`, bounded by the size of that block and nothing else.
+Rows of kind `missing` or `dangling-target` carry no fingerprint and cost a path existence test.
+
+It reports three things:
+
+```
+3 docs are not indexed — index them now?
+1 index line points at a path that no longer exists — remove it?
+1 superseded-by target does not exist — fix it?
+```
+
+**None is auto-applied.** On acceptance, read **only the head of each file** — title, frontmatter,
+opening paragraph — never the whole document.
+
+**Reconcile never fires the supersession prompt, at any value of `backlog_registration`.** It
+writes index rows, but a ten-document batch that also asked ten supersession questions would be
+unusable, and the prompt's whole justification is that a *single* document write costs at most one
+interruption. Supersession on a reconcile-created row is marked by hand while browsing. This holds
+under `disabled` too: reconcile being the only path into the index there does not make it an
+ungoverned one, because the only thing `backlog_registration` gates that reconcile could inherit is
+the prompt, and reconcile never asks it.
+
+**Existence is checked on both path columns.** `path` and the `<path>` inside `superseded-by <path>`
+are equally capable of going stale, and a dangling `superseded-by` is worse: it silently hides a
+`live` document behind a target that no longer exists. Offer to repoint or clear it back to `live`;
+never auto-remove. **While dangling, the row is read as `live`**, so the document is never hidden.
+
+**Renames are recognised, not re-registered.** Reconcile is a set difference over paths, so a
+`git mv` presents as one missing path and one unindexed path, and accepting both offers
+independently discards that document's curated `keywords`, `hook`, `status`, `superseded-by` and
+`checked` — the entire hand-written value of the row. Renaming a dated spec or plan is routine, so
+this is not an edge case. Therefore: **when exactly one missing path and exactly one unindexed path
+are offered in the same run, offer "renamed?" as a third option**, and on acceptance **carry the
+existing row forward intact**, changing only `path`. With more than one on either side the pairing
+is ambiguous and no rename is offered — the two independent offers stand.
+
+### A declined offer stays declined
+
+Without this, reconcile re-offers the same paths on every invocation with no way to say no
+permanently — the nagging identified as fatal, applied to the one mode that runs unconditionally.
+
+- Record the declined path, **the kind**, and — for kind `unindexed` — a content fingerprint
+  (`git hash-object <path>`, deterministic and dependency-free) in the `## Declined` block.
+- **Kind `unindexed`: not re-offered until the file's content changes** (fingerprint mismatch). An
+  edited document is a new question; an untouched one is not.
+- **Kinds `missing` and `dangling-target`: not re-offered until the path reappears.** There is
+  nothing to fingerprint; the absence of the path *is* the condition.
+- **Dead declined rows are pruned.** Drop a `## Declined` row of kind `unindexed` whose path no
+  longer exists under `docs/` — its fingerprint can never match again, and a row that can never
+  fire is noise in a file people read. The other two kinds are *defined* by a missing path and are
+  never pruned for it; they clear when the underlying index row is fixed or removed.
+- After the first decline, the unindexed-path offer **collapses to a single count line** —
+  `4 unindexed docs, previously declined`. `--all` expands it.
+
+### First-run backfill
+
+The first invocation in a repo offers to index every unindexed document at once — the largest
+single cost in the design. Opt-in and one-time.
+
+**The read is cheap; the writing is not.** "Head-reads only" is true and is *not* the real cost.
+The actual work is synthesis: composing a defensible keyword list and a ≤80-character hook for each
+document. That is one small act of judgement per document, and **judgement degrades across a long
+batch** — the fortieth hook in one sitting is a worse hook than the first. Since the whole
+document-matching case rests on hooks being *distilled* rather than thin, a batch that produces
+tired hooks defeats the feature more thoroughly than not backfilling at all.
+
+So **batching is the default guidance, not the fallback**: offer the backfill
+**ten documents at a time, newest first**, and ask whether to continue after each batch. Taking them
+all at once remains available for anyone who wants it; declining entirely is always available, and
+the declined-path memory means the offer does not then nag.
