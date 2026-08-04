@@ -715,3 +715,54 @@ holding the answer.
 Only the fifth row is a whole-feature off switch. The rest are per-signal, because the two signals
 fail differently: **a redundant item-link question is noise; a withheld document is the failure this
 design exists to prevent.**
+
+## Remaining write paths
+
+**Browsing never mutates.** Every write is an explicit action taken or accepted.
+
+### `checked` — marking an orphan reviewed
+
+Stamps the current date on a zero-inbound `live` document confirmed still live. That **removes it
+from the bare view's unreferenced list**, folding it into the `N more, checked` count line until
+`--all` expands it. **Suppression, not demotion** — otherwise marking it changes nothing the user
+can see.
+
+### Applying a decision — from the browse conversation
+
+"Dismiss PB-0009, it's covered by the config work" sets `status: wontfix` with the stated reason as
+`resolution:`. Document-side equivalents are mark-superseded and mark-done.
+
+These **reuse the transition table** in `docs/superpowers/specs/2026-07-24-self-actuating-backlog-design.md`
+§ "The decision question sets". **`/backlog` applies existing transitions; it defines none**, and it
+never drives the batched `AskUserQuestion` sweep — that stays `product-advisor`'s.
+
+## Commits
+
+`/backlog` has no parent, so it self-commits exactly as standalone `product-advisor` does — **only
+if a file actually changed**, and only after the action that changed it. **A pure browse commits
+nothing.** A failed commit is non-fatal: report it and continue; the files are written.
+
+## Error handling
+
+Governing rule, inherited from `product-advisor`: **this can never block or break a run.** Every
+failure degrades to a note and continues.
+
+| Failure | Behavior |
+|---|---|
+| `doc-index.md` missing | Treated as empty; reconcile offers to create it. Never scaffolded empty. |
+| `product-backlog.md` missing | Treated as empty. |
+| Malformed index line | Skip that line, warn naming it, keep the rest — per-row fallback, matching config resolution. |
+| Index path points at a deleted file | Reported by reconcile with a remove offer. Never auto-removed. |
+| `superseded-by` target does not exist | Reported with a repoint-or-clear offer. The row reads as `live` meanwhile, so the document is never hidden behind a dangling target. |
+| Malformed row in `## Declined` | Drop that row — the offer becomes live again. Warn naming it. A lost decline costs one offer; a crash costs the command. A well-formed declined row is **never** reported as a malformed index line. |
+| Supersession prompt reached in a non-interactive run | Degrade `enabled` to `quiet`: register, skip the prompt, note it in one line. Never block, never error. |
+| Missing `observed:` / `decision:` | Read as `1 · <origin date>` / `undecided`. No warning — absence is normal. |
+| Duplicate index lines for one path | First wins; warn naming the path. |
+| `index <path>` names a path not under `docs/` | Refuse with a one-line message. Nothing is written. |
+| `index <path>` names an excluded path | Refuse with a one-line message. Nothing is written. |
+| Self-commit fails | Non-fatal. Report; files are written and can be committed by hand. |
+| Surfacing fails at brainstorm run-start | One-line note, brainstorm continues. Surfacing is never load-bearing. |
+| `register` fails mid-run | One-line note; the spec or plan commit proceeds without the index line. Reconcile catches it later. |
+
+The last row is the safety net that makes self-registration acceptable: **a missed registration is
+always recoverable**, because reconcile independently rediscovers it from the filesystem.

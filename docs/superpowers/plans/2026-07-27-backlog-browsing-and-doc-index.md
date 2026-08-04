@@ -1149,7 +1149,7 @@ git commit -m "feat(backlog): surface mode and per-signal suppression"
 **Files:**
 - Modify: `skills/backlog/SKILL.md`
 
-- [ ] **Step 1: Append the remaining write paths**
+- [x] **Step 1: Append the remaining write paths**
 
 ````markdown
 ## Remaining write paths
@@ -1204,7 +1204,7 @@ The last row is the safety net that makes self-registration acceptable: **a miss
 always recoverable**, because reconcile independently rediscovers it from the filesystem.
 ````
 
-- [ ] **Step 2: Verify the whole skill file is coherent**
+- [x] **Step 2: Verify the whole skill file is coherent**
 
 Assert the sections by name, not by count. A bare `grep -c '^## '` reads **14** on a correctly-built
 file, because the literal `## Declined` line inside the fenced sample in Task 2 Step 3 matches too —
@@ -1224,7 +1224,7 @@ wc -l skills/backlog/SKILL.md
 Expected: valid YAML frontmatter with `name: backlog`; thirteen `ok:` lines and no `MISSING:`;
 `no placeholders`.
 
-- [ ] **Step 3: Run the skill through `writing-skills`**
+- [x] **Step 3: Run the skill through `writing-skills`**
 
 The spec's § "Constraints carried" requires the new skill to follow `skills/writing-skills`, and
 this is the first point at which the file is complete enough to check. Invoke
@@ -1252,7 +1252,7 @@ one of those greps ran *before* this step, so a reworded clause would sail throu
 
 Accept wording changes anywhere else; refuse them here and say so in the reply.
 
-- [ ] **Step 4: Re-run the earlier tasks' assertions against the post-pass file**
+- [x] **Step 4: Re-run the earlier tasks' assertions against the post-pass file**
 
 A reworded load-bearing clause must fail the build, not pass silently. Re-run every verification
 command from Tasks 2–7 unchanged:
@@ -1278,7 +1278,7 @@ Expected: the same hits those tasks expected, plus **2** for the last command (o
 in `surface`). Any that now reads zero means the `writing-skills` pass reworded a clause the design
 depends on — restore that clause's exact wording before committing.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add skills/backlog/SKILL.md
