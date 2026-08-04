@@ -10,10 +10,13 @@ set -e
 SKILL_NAME="$1"
 PROMPT_FILE="$2"
 MAX_TURNS="${3:-3}"
+EXPECT_PATTERN="${4:-}"    # optional: assistant output MUST match this ERE
+FORBID_PATTERN="${5:-}"    # optional: assistant output must NOT match this ERE
+WORK_DIR="${6:-}"          # optional: run the session here (default: the output dir)
 
 if [ -z "$SKILL_NAME" ] || [ -z "$PROMPT_FILE" ]; then
-    echo "Usage: $0 <skill-name> <prompt-file> [max-turns]"
-    echo "Example: $0 systematic-debugging ./test-prompts/debugging.txt"
+    echo "Usage: $0 <skill-name> <prompt-file> [max-turns] [expect-ere] [forbid-ere] [work-dir]"
+    echo "Example: $0 backlog ./prompts/query.txt 3 'PB-[0-9]{4}' '' \"\$(git rev-parse --show-toplevel)\""
     exit 1
 fi
 
@@ -41,7 +44,12 @@ cp "$PROMPT_FILE" "$OUTPUT_DIR/prompt.txt"
 
 # Run Claude
 LOG_FILE="$OUTPUT_DIR/claude-output.json"
-cd "$OUTPUT_DIR"
+# Default preserves the historical behaviour exactly. A caller-supplied WORK_DIR
+# is what makes content assertions meaningful: the default output dir holds only
+# prompt.txt, so a positive assertion like 'PB-[0-9]{4}' can never match and a
+# forbid assertion passes vacuously. PROMPT_FILE is already read above, so
+# relative prompt paths keep working; LOG_FILE is absolute.
+cd "${WORK_DIR:-$OUTPUT_DIR}"
 
 echo "Plugin dir: $PLUGIN_DIR"
 echo "Running claude -p with naive prompt..."
@@ -82,7 +90,37 @@ echo ""
 echo "Full log: $LOG_FILE"
 echo "Timestamp: $TIMESTAMP"
 
-if [ "$TRIGGERED" = "true" ]; then
+# Content assertions over the assistant's actual output, not just the tool-use stream.
+CONTENT_OK=true
+if [ -n "$EXPECT_PATTERN" ] || [ -n "$FORBID_PATTERN" ]; then
+    # `|| true` is load-bearing: the script runs under `set -e`, the log holds
+    # stderr interleaved with the stream-json, and one grep-matched non-JSON
+    # line makes jq exit non-zero — which would kill the script mid-run with no
+    # verdict, indistinguishable from a real assertion failure. The pre-existing
+    # extraction above is guarded the same way, with `|| echo`.
+    ASSISTANT_TEXT=$(grep '"type":"assistant"' "$LOG_FILE" \
+        | jq -r '.message.content[]? | select(.type=="text") | .text' 2>/dev/null || true)
+    echo ""
+    echo "=== Content assertions ==="
+    if [ -n "$EXPECT_PATTERN" ]; then
+        if echo "$ASSISTANT_TEXT" | grep -qE "$EXPECT_PATTERN"; then
+            echo "✅ output matches expected /$EXPECT_PATTERN/"
+        else
+            echo "❌ output does NOT match expected /$EXPECT_PATTERN/"
+            CONTENT_OK=false
+        fi
+    fi
+    if [ -n "$FORBID_PATTERN" ]; then
+        if echo "$ASSISTANT_TEXT" | grep -qE "$FORBID_PATTERN"; then
+            echo "❌ output matches forbidden /$FORBID_PATTERN/"
+            CONTENT_OK=false
+        else
+            echo "✅ output correctly omits /$FORBID_PATTERN/"
+        fi
+    fi
+fi
+
+if [ "$TRIGGERED" = "true" ] && [ "$CONTENT_OK" = "true" ]; then
     exit 0
 else
     exit 1

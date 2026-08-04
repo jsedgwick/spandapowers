@@ -2045,7 +2045,7 @@ This is the tier that **spends real money per run**. The spec names the harness 
 piece of test infrastructure this design adds: the harness today checks *whether a skill fired*, not
 *what it printed*, so it cannot assert a "stays silent" claim as it stands.
 
-- [ ] **Step 1: Extend the harness with output-content assertions**
+- [x] **Step 1: Extend the harness with output-content assertions**
 
 `tests/skill-triggering/run-test.sh` already extracts assistant text with `jq` for display. Add
 three optional arguments after `max-turns` — two assertion patterns and a working directory — and
@@ -2141,7 +2141,7 @@ fi
 Run: `./tests/skill-triggering/run-test.sh writing-plans ./tests/skill-triggering/prompts/writing-plans.txt`
 Expected: behaves exactly as before — no `=== Content assertions ===` block, since both new arguments are empty. **This costs one live session.**
 
-- [ ] **Step 3: Write the live-test prompts**
+- [x] **Step 3: Write the live-test prompts**
 
 Create `tests/backlog/live/prompts/query.txt`:
 
@@ -2161,7 +2161,7 @@ Create `tests/backlog/live/prompts/spec-to-plan-chain.txt`:
 Write an implementation plan from docs/superpowers/specs/2026-07-27-backlog-browsing-and-doc-index-design.md
 ```
 
-- [ ] **Step 4: Write the live-test README with the exact commands**
+- [x] **Step 4: Write the live-test README with the exact commands**
 
 Create `tests/backlog/live/README.md`:
 
@@ -2265,7 +2265,7 @@ tree that has a backlog and the spec in it. Check `git status` afterwards.
 If the zero-match test fails by printing PB ids, the relevance floor is not being honoured — that is
 a real defect in `skills/backlog/SKILL.md` § "Ranking", not a test problem.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add tests/skill-triggering/run-test.sh tests/backlog/live/
