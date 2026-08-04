@@ -92,9 +92,17 @@ per-task subagents ──(subagent→delegate)── delegate orchestrator ─�
   resolves in-band.
 - **delegate → host:** the delegate returns `status=ESCALATION` with a
   structured ask. The host resolves it, or **bubbles to the human (skip-level)**
-  via `AskUserQuestion`, then **resumes the same delegate via `SendMessage`**
-  with its context intact.
-- **host → human:** `AskUserQuestion`, raised **only when the host cannot decide**.
+  as a conversational escalation message in chat, then **resumes the same
+  delegate via `SendMessage`** with its context intact.
+- **host → human:** a conversational escalation message in chat — the
+  disagreement, the evidence, the relevant positions or constraints, numbered
+  options, and a recommendation with reasoning — raised **only when the host
+  cannot decide**. A batched `ESCALATION` return is walked **one escalation
+  per message**, each numbered `1..N` independently, under blocking-question
+  semantics: an ambiguous answer is re-asked, never deferred (a paused
+  delegate cannot receive a deferred escalation), and there is no exit ramp.
+  The single `SendMessage` resume carries all the answers, sent after the
+  last escalation in the batch is resolved.
 
 **Resume primitive & portability fallback.** `SendMessage` to the delegate's
 `agentId` continues it with context intact. On platforms **without** an
@@ -142,7 +150,7 @@ is the rule.
 | "I wrote a `writing-plans` plan and ran a `stage=plan` burndown — that's the spec burndown." | No. The host burndown is `burndown-reviews` **`stage=spec`** over the **spike spec**, with the spike-spec `.context.md` as predecessor. A `stage=plan` burndown on a plan is a different gate the *delegate* runs later — not the host's spec burndown. |
 | "I'll skip the `.context.md` and just burn down the spec." | The `.context.md` is the burndown **predecessor** and MUST exist *before* the burndown runs (mirrors brainstorming step 8). No predecessor → reviewer dispatch silently fails. Write it first. |
 | "Just dispatch in the current workspace / on the default branch." | Dispatch only after verifying the host tree is clean **and** provisioning a dedicated worktree on a **non-default branch**. The delegate's per-task commits must never land on main/master. |
-| "The delegate escalated — I'll block and wait for it like a burndown step-D pause." | The host is **not hard-blocked**. It stays interactive with the user, resolves the escalation (or bubbles to the human via `AskUserQuestion`), and **resumes the delegate via `SendMessage`**. There is no in-process blocking pause. |
+| "The delegate escalated — I'll block and wait for it like a burndown step-D pause." | The host is **not hard-blocked**. It stays interactive with the user, resolves the escalation (or bubbles to the human as a conversational escalation message), and **resumes the delegate via `SendMessage`**. There is no in-process blocking pause. |
 | "I'll commit the escalation log into the worktree myself." | The host's **only** worktree mutation is a **filesystem write** of the escalation log — **no host git commit**. The **delegate** commits it on its next task. Every commit in the worktree is the delegate's. |
 | "The delegate is done — the spike's findings are the terminal output." | The spike is an **interior** branch. After fold-back the brainstorm **still proceeds to `writing-plans`**. Do not treat the spike as terminal; do not skip `writing-plans`. |
 | "Let the delegate run `finishing-a-development-branch` to wrap up the worktree." | The delegate returns `DONE` and does **not** run `finishing-a-development-branch`. The **host** owns the worktree lifecycle (merge / keep / discard) with the user at fold-back. |
@@ -154,6 +162,6 @@ If any of these is about to happen, STOP and take the mapped action:
 - **About to dispatch the delegate before the host `stage=spec` burndown + user approval** → burn down the spike spec first, then approve, then dispatch.
 - **About to dispatch without a `.context.md` predecessor** → write the spike-spec `.context.md` first; it must exist before the burndown.
 - **About to dispatch on the default branch / dirty tree / current workspace** → verify a clean tree and provision a dedicated **non-default-branch** worktree first.
-- **About to block-and-wait on a delegate escalation** → resolve (or bubble to the human via `AskUserQuestion`) and **resume via `SendMessage`**; the host never hard-blocks.
+- **About to block-and-wait on a delegate escalation** → resolve (or bubble to the human as a conversational escalation message) and **resume via `SendMessage`**; the host never hard-blocks.
 - **About to `git commit` into the delegate's worktree (e.g. the escalation log)** → only **filesystem-write** the log; the delegate commits it.
 - **About to treat the spike findings as the terminal / skip `writing-plans`** → fold findings into the brainstorm and proceed to `writing-plans`.

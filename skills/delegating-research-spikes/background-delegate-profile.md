@@ -138,8 +138,9 @@ progress:       <tasks done, commits so far>
 | `spec-ambiguity` | A substantive scope/approach fork in the spike spec during plan-phase. |
 | `authority-breach` | An action beyond the declared authority boundary (§7), or an unexpected dirty tree at SDD pre-flight. **Immediate, single-item, never batched** (§6). |
 
-The host resolves the escalation (or bubbles to the human skip-level via
-`AskUserQuestion`), appends the resolution to the escalation-decision log, and
+The host resolves the escalation (or bubbles to the human skip-level as a
+conversational escalation message in chat), appends the resolution to the
+escalation-decision log, and
 **resumes you via `SendMessage`** with your context intact. Your terminal
 `status=DONE` return carries the distilled findings report (§9) — the only large
 payload the host ingests.
