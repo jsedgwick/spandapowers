@@ -2276,7 +2276,7 @@ git commit -m "test(backlog): output-content assertions and live negative tests"
 
 ## Final verification
 
-- [ ] **Run the free checks**
+- [x] **Run the free checks**
 
 ```bash
 ./tests/backlog/check-config-rows.sh
@@ -2284,14 +2284,14 @@ git commit -m "test(backlog): output-content assertions and live negative tests"
 ```
 Expected: both exit 0.
 
-- [ ] **Confirm no placeholders shipped**
+- [x] **Confirm no placeholders shipped**
 
 ```bash
 grep -rnE 'TODO|TBD|FIXME' skills/backlog/ commands/backlog.md || echo "clean"
 ```
 Expected: `clean`.
 
-- [ ] **Confirm the three widening sites all landed**
+- [x] **Confirm the three widening sites all landed**
 
 ```bash
 grep -o 'set in run state by run-start topic surfacing' skills/brainstorming/SKILL.md | wc -l
@@ -2300,18 +2300,35 @@ Expected: exactly `3`. **Use `grep -o | wc -l`, not `grep -c`.** Two of the thre
 10 context-file guard and the step 10 close-out flip — are on the same physical line, so `grep -c`
 counts lines and reads `2` on a fully correct file.
 
-- [ ] **Confirm nothing was created that should not have been**
+- [x] **Confirm nothing was created that should not have been**
 
 ```bash
-BASE="$(git merge-base main HEAD)"
 test -f docs/superpowers/doc-index.md && echo "ERROR: index was scaffolded" || echo "ok: no index scaffolded"
-git diff --stat "$BASE" -- docs/superpowers/product-backlog.md
-```
-Expected: `ok: no index scaffolded`, and **no diff at all** on the backlog. Diff against the branch
-point, not `main`: the spec, the idea doc and the PB-0004 close-out are already committed on this
-branch, so a `main` comparison reports them as if this implementation had made them.
 
-- [ ] **Review the full diff**
+# The two real prohibitions, asserted directly rather than via a whole-file diff.
+extract() { git show "$1:docs/superpowers/product-backlog.md" | awk '/^## PB-0004/{f=1} f&&/^$/{exit} f'; }
+diff <(extract "$IMPL_START") <(extract HEAD) >/dev/null \
+  && echo "ok: PB-0004 not re-written" || echo "ERROR: PB-0004 modified"
+n=$(git diff "$IMPL_START"..HEAD -- docs/superpowers/product-backlog.md | grep -c '^+- observed:')
+[ "$n" = 0 ] && echo "ok: no observed: backfill" || echo "ERROR: $n observed: lines backfilled"
+```
+Expected: three `ok:` lines. Set `IMPL_START` to the commit this implementation began at.
+
+**Amended 2026-08-03 — the original check failed on correct work.** It diffed
+`product-backlog.md` against `git merge-base main HEAD` and expected **no diff at all**, on the
+stated grounds that "the spec, the idea doc and the PB-0004 close-out are below the merge base".
+They are not. The PB-0004 close-out and the spec-gate advisor entries were committed **on this
+branch, above the merge base**, so the check reported a diff on a correctly-executed plan — and
+would keep doing so no matter what the implementation did. A whole-file diff also cannot survive a
+legitimate `/product-advisor` run, which appends entries and writes `decision:` lines through its
+own designed path and is not part of this implementation at all.
+
+The two things actually forbidden (§ "What this plan does NOT create") are narrower than "the file
+is untouched": no `observed:` backfill, and no second write to the already-`done` PB-0004. Both are
+now asserted directly. **Do not grep for the bare string `PB-0004` in the diff** — later entries
+cite it in their prose, so that reports a false positive; compare the extracted entry body instead.
+
+- [x] **Review the full diff**
 
 ```bash
 git diff --stat "$(git merge-base main HEAD)"
