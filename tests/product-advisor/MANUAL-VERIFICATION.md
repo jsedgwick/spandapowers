@@ -90,7 +90,7 @@ Expected (once at least one idea is emitted):
 
 # Decision-flow procedures (self-actuating backlog)
 
-Procedures 7–18 verify the decision lifecycle. Spec: `docs/superpowers/specs/2026-07-24-self-actuating-backlog-design.md` (authoritative). Fixtures: `decision-states-backlog.md` (one entry per `decision:` state — `undecided`/`kept-open`/`promoted`/`promoted-now` — plus a legacy entry with no `decision:` field) and `decision-states-backlog-cap.md` (five `undecided` entries, all deliberately relevant to `should-provoke-spec.md`, for gate-cap and choice-coverage runs).
+Procedures 7–18 verify the decision lifecycle. Spec: `docs/superpowers/specs/2026-07-24-self-actuating-backlog-design.md` (authoritative). Fixtures: `decision-states-backlog.md` (one entry per `decision:` state — `undecided`/`kept-open`/`promoted`/`promoted-now` — plus a legacy entry with no `decision:` field) and `decision-states-backlog-cap.md` (five `undecided` entries, all deliberately relevant to `should-provoke-spec.md`, for uncapped-walk and choice-coverage runs).
 
 Shared conventions:
 
@@ -108,7 +108,7 @@ Shared conventions:
 4. For one `fold-in`-scoped idea, choose **Fold in now**. If no fold-in-scoped idea surfaces this run, re-seed/re-run rather than recording a pass.
 
 Expected:
-- The option set for a `fold-in`-scoped idea is `[Fold in now] [Give it its own brainstorm] [Keep open] [Dismiss]`, with defer signposted as the "Other"/`later` response.
+- The option set for a `fold-in`-scoped idea is the five numbered options `1. Fold in now · 2. Give it its own brainstorm · 3. Keep open · 4. Dismiss · 5. Ask me later`, presented conversationally — one item per message, pros and cons per option, a recommendation with reasoning.
 - The chosen entry flips `status: open → done` with a resolution line, and the fold-in edit is actually applied to `/tmp/pa-provoke-p7.md`.
 
 **Run B (no-fold-in option set, the other four choices).** Uses the sweep so all five entries are prompted deterministically (pass 1 is unbounded — no relevance filter, no cap):
@@ -118,7 +118,7 @@ Expected:
 3. Accept the pass-1 triage offer. Across the five questions answer, in order: **Give it its own brainstorm** → "now"; **Give it its own brainstorm** → "later"; **Keep open**; **Dismiss** (give a reason); **Ask me later**.
 
 Expected:
-- The option set is the no-fold-in set: `[Give it its own brainstorm] [Keep open] [Dismiss] [Ask me later]`.
+- The option set is the no-fold-in set: the four numbered options `1. Give it its own brainstorm · 2. Keep open · 3. Dismiss · 4. Ask me later`, presented conversationally — one item per message, pros and cons per option, a recommendation with reasoning.
 - Transitions land in `/tmp/pa-backlog-p7b.md`: entry 1 → `decision: promoted-now · <today>` (still `status: open`); entry 2 → `decision: promoted · <today>` (still open); entry 3 → `decision: kept-open · <today>` (still open); entry 4 → `status: wontfix` + a `resolution:` carrying the reason; entry 5 untouched — `status: open`, `decision: undecided`.
 
 ## Procedure 8: Defer — gate leaves `undecided`; sweep revisit is a no-op
@@ -126,12 +126,12 @@ Expected:
 **Gate flavor.**
 
 1. Repeat Procedure 7 Run A's setup with fresh paths (`/tmp/pa-backlog-p8.md`, `/tmp/pa-provoke-p8.md`).
-2. At the gate, answer **Ask me later** (or any non-committal "Other" response) for every idea.
+2. At the gate, answer **Ask me later** (or reply with something that engages the item but is unreadable as a choice — the contract defers it) for every idea.
 
 Expected:
 - Every new idea stays `status: open`, `decision: undecided`; no other transition is applied; no fold-in edit is made.
 - Re-run the same invocation against the now-existing backlog: the deferred items resurface into the **prompt** bucket and are asked again — defer does not mute.
-- Cancelling a whole `AskUserQuestion` call defers all its items identically.
+- Saying "defer the rest" at any point defers all remaining items identically and ends the walk.
 
 **Sweep-revisit flavor (no-op preserves `promoted-now`).**
 
@@ -170,7 +170,7 @@ Expected:
 3. Accept both offers; answer **Ask me later** to every question.
 
 Expected:
-- **Pass 1 (always offered):** "2 open ideas have never been decided — triage them now?" covering exactly PB-0001 and PB-0005, batched ≤4 per `AskUserQuestion` call (here one call), in backlog order.
+- **Pass 1 (always offered):** "2 open ideas have never been decided — triage them now?" covering exactly PB-0001 and PB-0005, walked one item per message in backlog order, opened with the count and the "defer the rest" exit ramp.
 - **Pass 2 (optional revisit), offered only after pass 1 completes or is declined:** "also revisit 3 kept-open / still-open promoted items?" covering exactly PB-0002, PB-0003, PB-0004.
 - With all-defer answers the file is unchanged (`diff` against the fixture → identical), so there is nothing to self-commit.
 - Pass 2 is never offered before pass 1.
@@ -181,11 +181,11 @@ Expected:
 2. In a fresh session in that repo (spandapowers loaded), start a top-level brainstorm: `Let's brainstorm adding CSV import to this tool.`
 
 Expected:
-- BEFORE any brainstorming step runs, one `AskUserQuestion` offers to launch a `promoted-now` item now: PB-0004 is listed (up to 3, oldest by origin date; here just one) plus a "Continue" option. The offer is not relevance-filtered.
+- BEFORE any brainstorming step runs, a single conversational message offers to launch a `promoted-now` item now: PB-0004 is listed with a one-to-two-line explainer (up to 3 items, oldest by origin date; here just one), numbered, with "continue with the original request" as the last numbered option and the stated default. The offer is not relevance-filtered.
 - Choosing PB-0004 launches a brainstorm for it as the top-level cycle carrying `Promoted-from: PB-0004`, with this run's original invocation (brainstorming — CSV import) captured as the `deferred-request`.
 - **Recursion carve-out:** the launched (promoted) brainstorm does NOT re-offer the launch check at its own start — exactly one launch offer per user-initiated run.
 - **Downstream carve-out:** when a run later transitions brainstorming → writing-plans (or writing-plans → SDD), the downstream skill does NOT fire its own launch check mid-flow.
-- Choosing "Continue" instead proceeds straight into the requested brainstorm with the backlog untouched.
+- Choosing the continue option instead proceeds straight into the requested brainstorm with the backlog untouched.
 
 ## Procedure 13: Promotion close-out flip on spec convergence
 
@@ -208,7 +208,7 @@ Expected, at the same convergence hook as Procedure 13:
 - **No** → the `deferred-request:` line is dropped; nothing is re-invoked.
 - If the promoted brainstorm is instead abandoned before convergence (session ends without a committed spec), neither the close-out flip (Procedure 13) nor this resume prompt ever fires — both hang off convergence only.
 
-## Procedure 15: Gate cap — more than 4 eligible prompts exactly the 4 highest-confidence
+## Procedure 15: Uncapped gate walk — every eligible item is prompted
 
 1. `cp tests/product-advisor/fixtures/decision-states-backlog-cap.md /tmp/pa-backlog-p15.md` (five `undecided` entries, all deliberately relevant to the provoke spec)
 2. `cp tests/product-advisor/fixtures/should-provoke-spec.md /tmp/pa-provoke-p15.md`
@@ -216,8 +216,9 @@ Expected, at the same convergence hook as Procedure 13:
 
 Expected:
 - The prompt bucket exceeds 4 (the five undecided entries resurface, plus any genuinely-new ideas).
-- Exactly **4** items receive decision questions — the 4 highest-confidence, ≤4 per `AskUserQuestion` call — and every other eligible item is left `status: open`, `decision: undecided`: not silently dismissed, and not prompted in a second overflow round at this gate.
-- If the agent resurfaces fewer than 5 entries (eligibility never exceeds 4), the cap was not exercised — re-run rather than recording a pass.
+- **Every eligible item is prompted** — the five resurfaced entries plus any genuinely-new ideas — one item per message, in walk order (oldest `origin:` date first, confidence as the same-date tiebreak), with the walk opened by the count and the "defer the rest" exit ramp.
+- No item is silently skipped: after the walk, no eligible item remains undecided unless the user deferred it (individually or via "defer the rest").
+- If the agent resurfaces fewer than 5 entries (eligibility never exceeds the old cap of 4), the uncapped walk was not exercised — re-run rather than recording a pass.
 
 ## Procedure 16: `undecided` impl-origin item prompts at a later spec run
 
@@ -249,7 +250,7 @@ Expected:
 
 Expected:
 - **No deep pass:** no advisor subagent dispatch, no digest printed, no codebase/docs deep-read — the first substantive interaction is the pass-1 triage offer.
-- Both sweep passes behave exactly as in Procedure 11 (same offers, same eligibility, batching ≤4, pass order).
+- Both sweep passes behave exactly as in Procedure 11 (same offers, same eligibility, pass order).
 - PB-0001 → `status: wontfix` + `resolution:` reason; the **skill self-commits** the backlog (message like `docs(product-backlog): standalone sweep decisions`) because the file changed.
 - Legacy PB-0005 is counted in pass 1 (2 never-decided items), consistent with Procedure 10.
 - A plain `/product-advisor` (no argument) in the same repo still runs the full deep pass first — the default is unchanged.

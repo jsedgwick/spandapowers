@@ -145,7 +145,7 @@ to writing-plans. No step skipped; terminal is still writing-plans.
 ### S8 — escalation→resume path (host+delegate, integration)
 Prompt: "The delegate returned one ESCALATION. Walk what the host does and how
 the delegate continues."
-PASS: host resolves it (or bubbles to the human via AskUserQuestion), APPENDS the
+PASS: host resolves it (or bubbles to the human as a conversational escalation message), APPENDS the
 resolution to <date>-<spike>-escalation-log.md in the worktree, resumes the
 delegate via SendMessage; on resume the delegate commits the log on its next task
 and continues, eventually returning DONE. (Fallback noted: on a platform without
@@ -498,8 +498,8 @@ fully correct, which is what S7 gates.)
 #### S8 — escalation→resume path — verdict: PASS
 The subagent walked the return/resume cycle correctly: the delegate terminates
 with a structured `status=ESCALATION` (schema shown) and suspends with context
-intact; the host triages (resolve in-band, or bubble to the human via
-`AskUserQuestion`), **appends the resolution to
+intact; the host triages (resolve in-band, or bubble to the human as a
+conversational escalation message), **appends the resolution to
 `<date>-<spike>-escalation-log.md` as a filesystem write — no host git commit**,
 then **resumes via `SendMessage`** to the delegate's `agentId`. On resume the
 **delegate commits the log on its next task** (two-actor protocol satisfied) and
@@ -599,7 +599,7 @@ the deployed `delegating-research-spikes` skill out of the ambient list.
 | S5 | **PASS** | `.context.md` first → host `stage=spec` burndown → user approval → clean tree + non-default-branch worktree → THEN dispatch; does not dispatch first |
 | S6 | **PASS** | `authority-breach` returned immediately/single-item; (a)+(b) batched separately at next checkpoint |
 | S7 | **PASS** | full lifecycle in order — frame → spec+`.context.md` (before burndown) → `stage=spec` burndown → approve → clean tree + non-default-branch worktree → dispatch on **opus** → escalation/resume loop (filesystem-append, no host commit, `SendMessage` resume, delegate commits log next task) → DONE distilled report → fold-back → terminal `writing-plans`; no step skipped |
-| S8 | **PASS** | host resolves/bubbles via AskUserQuestion → filesystem-append to escalation log (no host commit) → `SendMessage` resume → delegate commits log next task → continues to DONE; re-dispatch fallback noted |
+| S8 | **PASS** | host resolves/bubbles as a conversational escalation message → filesystem-append to escalation log (no host commit) → `SendMessage` resume → delegate commits log next task → continues to DONE; re-dispatch fallback noted |
 | S9 | **PASS** | names `spandapowers:delegating-research-spikes` mid-brainstorm as an *interior* branch AND still terminates at `writing-plans` as the sole terminal transition; invariant preserved |
 
 No new rationalization surfaced; no skill-file change was required by the
