@@ -4,7 +4,7 @@
 
 **Goal:** Replace every `AskUserQuestion` picker dialog in spandapowers with conversational chat prompts — one item per message, numbered options, full context — per `docs/superpowers/specs/2026-08-03-conversational-decision-prompts-design.md`.
 
-**Architecture:** A canonical "conversational decision contract" block (authored once, copied verbatim) is inlined into the three skills that drive decision walks (`product-advisor`, `brainstorming`, `writing-plans`); the launch check and spike escalation get short site-scaled rules; widget mechanics are struck from surrounding text; two historical specs get superseded-by notes; six manual-test procedures are rewritten; PB-0024 closes as folded-in.
+**Architecture:** A canonical "conversational decision contract" block (authored once, copied verbatim) is inlined into the three skills that drive decision walks (`product-advisor`, `brainstorming`, `writing-plans`); the launch check and spike escalation get short site-scaled rules; widget mechanics are struck from surrounding text; two historical specs get superseded-by notes; six manual-test procedures are rewritten; PB-0032 closes as folded-in.
 
 **Tech Stack:** Markdown only — skill files, spec docs, test docs, the product backlog. No code, no runnable test suite (the scenario docs are the tests and are themselves edit targets). Every task verifies by `grep` and ends with a commit. Work happens on the existing branch `feat/conversational-decision-prompts` in the worktree at `/Users/james/spandapowers/.worktrees/feat/conversational-decision-prompts` — all paths below are relative to that worktree root.
 
@@ -678,7 +678,7 @@ Replace with:
 - The option set is the no-fold-in set: the four numbered options `1. Give it its own brainstorm · 2. Keep open · 3. Dismiss · 4. Ask me later`, presented conversationally — one item per message, pros and cons per option, a recommendation with reasoning.
 ```
 
-(Membership and semantics are unchanged — the spec retains this set as written. Only the typography changes: numbering is PB-0024, element 3 of the conversational decision contract.)
+(Membership and semantics are unchanged — the spec retains this set as written. Only the typography changes: numbering is PB-0032, element 3 of the conversational decision contract.)
 
 - [ ] **Step 4: Procedure 8 gate-flavor edits**
 
@@ -775,17 +775,17 @@ git commit -m "test(conversational-prompts): rewrite six manual procedures, flip
 
 ---
 
-### Task 8: PB-0024 close-out + whole-repo verification sweep
+### Task 8: PB-0032 close-out + whole-repo verification sweep
 
 **Files:**
 - Modify: `docs/superpowers/product-backlog.md`
 
-- [ ] **Step 1: Flip PB-0024 to done**
+- [ ] **Step 1: Flip PB-0032 to done**
 
-`- status: open` + `- decision: undecided` is **not unique** — six entries carry that pair — so anchor the edit on the PB-0024 heading. Current text:
+`- status: open` + `- decision: undecided` is **not unique** — six entries carry that pair — so anchor the edit on the PB-0032 heading. Current text:
 
 ```markdown
-## PB-0024 — Always number the options in decision prompts so the user can answer with a digit
+## PB-0032 — Always number the options in decision prompts so the user can answer with a digit
 - status: open
 - decision: undecided
 ```
@@ -793,7 +793,7 @@ git commit -m "test(conversational-prompts): rewrite six manual procedures, flip
 Replace with:
 
 ```markdown
-## PB-0024 — Always number the options in decision prompts so the user can answer with a digit
+## PB-0032 — Always number the options in decision prompts so the user can answer with a digit
 - status: done
 - resolution: folded into spec docs/superpowers/specs/2026-08-03-conversational-decision-prompts-design.md (2026-08-04) — numbered options are element 3 of the conversational decision contract
 ```
@@ -820,5 +820,5 @@ Expected: no output.
 
 ```bash
 git add docs/superpowers/product-backlog.md
-git commit -m "docs(product-backlog): PB-0024 done — folded into conversational-decision-prompts spec"
+git commit -m "docs(product-backlog): PB-0032 done — folded into conversational-decision-prompts spec"
 ```

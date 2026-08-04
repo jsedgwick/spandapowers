@@ -50,7 +50,7 @@ message**. Each decision message contains, in order:
    resurface count** — a re-observation inherits the matched entry's state
    without modifying its body, so no count is persisted to report. Omitted for
    brand-new items and escalations.
-3. **Numbered options** (PB-0024) — every choice numbered `1.`, `2.`, …; a bare
+3. **Numbered options** (PB-0032) — every choice numbered `1.`, `2.`, …; a bare
    digit is a complete answer. Numbering restarts at 1 in each message, so a
    digit is always read against the current item's options only. Each option
    carries its pro **and** its con — the trade-off stays visible, not
@@ -389,7 +389,7 @@ an escalation has no fold-in caution).
    the same carve-out as item 5 — as does the dispatch flag
    `--disallowedTools "Bash,Edit,Write,Task,AskUserQuestion,SendMessage"`, which
    constrains the delegate, not the host.
-8. **PB-0024** (always number the options) was folded into this spec's contract
+8. **PB-0032** (always number the options) was folded into this spec's contract
    (element 3), so its backlog entry flips `open` → `done` with
    `resolution: folded into docs/superpowers/specs/2026-08-03-conversational-decision-prompts-design.md`,
    committed with this cycle's other backlog changes.
