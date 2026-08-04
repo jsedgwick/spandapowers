@@ -159,6 +159,51 @@ identity, `/backlog` + capture as the resurfacing surface) versus continuing to 
 that pretends to solve them (launch checks, observed counters, decision-state taxonomy,
 auto-impl passes).
 
+## Deep dive: listentothese2 (the best-case lab, audited exhaustively)
+
+All 15 session files across four project dirs plus full git archaeology of the backlog
+(26 commits, per-entry reconstruction) and a cross-transcript reference census of all 47
+pre-2026-08-04 entries. LTT2 is the healthiest backlog of the five repos, which makes its
+failure modes the load-bearing ones.
+
+- **Entry lifecycle is same-day or never.** Of 15 entries ever touched after minting, 10
+  were last touched the day they were born (median 0 days). 32/47 never edited post-mint;
+   11 open entries never *mentioned* again in any session. The dead cohort is precisely
+  the 2026-07-27 mid-day hand-logged batch. All 8 `done` closures were fold-into-spec —
+  4 minted *already done* inside spec commits. The backlog has never driven a standalone
+  implementation except the PB-0001 spike, which itself never closed PB-0001.
+- **Two backlogs share one file.** Advisor-format strategic entries vs hand-logged
+  debugging observations (the inline `**status:** · **severity:**` cohort, PB-0012–0017,
+  0027, 0029, 0030, first appearing 2026-07-26 commit `3738cf1`). The hand-logged
+  bug-shaped cohort is most of the dead pool — the product backlog got used as a general
+  work tracker, and those entries have no consumption moment.
+- **The impl-stage pass DID fire here — because of sequencing.** Session `2774a9b6`
+  dispatched it concurrently with the impl burndown, *before* the user's "merge". Output
+  PB-0040–0043, all grounded in the first real run's forensics; the highest conversion on
+  record (PB-0040 fixed within days by the parallel main-repo session; PB-0044 became the
+  next cycle's centerpiece). Advisor-before-finishing is the structural fix for the
+  dead-letter impl pass.
+- **The pen is contested, with consequences.** The impl dispatch ordered the advisor to
+  append the backlog itself; the spec-stage advisor refused, citing its agent definition,
+  and the orchestrator hand-appended via heredoc; the plan-stage dispatch pre-emptively
+  said "you edit nothing" — and its two "PB-0048+" suggestions were never appended at all
+  (routed into the plan; the IDs were later claimed by unrelated entries). Skill text and
+  agent frontmatter disagree about who holds the pen, and entries fall through the gap.
+- **Side-effect minting obscures provenance.** 16 of 47 entries were minted inside
+  `spec:`/`plan:`/`test:`/`chore:` commits; one advisor batch physically landed in a hand
+  commit with its describing message on the *next* commit; one commit message cites
+  PB-0029 while minting PB-0031. One true ID collision (PB-0018 minted twice) was
+  self-repaired in 10 minutes.
+- **Engagement is back-loaded and conversational.** The user typed IDs for 14 of the last
+  16 entries vs 8 of the first 31. The conversational gate walks (origin of
+  "present these conversationally not with a picker", session `2774a9b6` line 1925,
+  2026-08-04) produced the richest decision rationale in any repo — including a refutation
+  ("no the gate is good i wa just tabbed away") recorded verbatim into the entry.
+- **Launch checks fire, cost ~one grep, and have never had anything to offer** (three
+  sites verified; zero `promoted-now` items have ever existed in this repo). LTT2's
+  decisions are all `kept-open`-with-rationale — the promoted-now mechanism is unused even
+  in the best-case repo.
+
 ## Recommended actions (state as of 2026-08-04)
 
 1. **Reconcile live ID collisions before merges:** SteadyShip2 main vs `insights-ui` worktree
