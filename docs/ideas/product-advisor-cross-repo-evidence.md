@@ -204,6 +204,142 @@ failure modes the load-bearing ones.
   decisions are all `kept-open`-with-rationale — the promoted-now mechanism is unused even
   in the best-case repo.
 
+## Driver confusion and wrong-order work
+
+A second targeted sweep of the same transcript corpus (four hunters, one per repo family)
+looked for the mirror-image failure class: moments where **James, the driver**, loses state
+or does work in the wrong order. ~45 incidents catalogued with verbatim quotes and
+timestamps; the patterns below each name the missing state-surface and the measured cost.
+Incident-level detail lives in the four agent reports; the strongest exemplars are cited
+inline.
+
+### Pattern 1 — Decisions and progress live only in chat scrollback, so gaps kill them
+
+- A pending AskUserQuestion sat unanswered for **6 days 22.7 hours** (chunk-catalog
+  execute-the-plan gate, 03843f60, answered 2026-08-03) — nothing outside that tab's
+  scrollback showed a decision was pending.
+- After a 6-day gap: "GIVE exact command sequence after existing this chat to resume" —
+  and the plan showed **0 of 76 checkboxes ticked with Tasks 1–3 complete**; a fresh
+  session would have redone three tasks (41195ac7). This is PB-0023's delivery-recording
+  case observed live.
+- After a 40-hour gap: "fold in pb-6 and subagent execute" — PB-6 had shipped; then
+  "merge then PB-9/12/14" re-requested a merge announced in the message directly above
+  (SteadyShip2 a18796b2).
+- "1 what offer?" — the "offer" was the driver's **own fold-in**, made 3h41m and one
+  11-round burndown earlier (SteadyShip2 3cf7e0a8). "what gate?" — the driver's own
+  commissioned centerpiece, re-explained twice 7 days apart (listentothese 2774a9b6).
+- The rewrite brainstorm: **3h14m of locked decisions, zero bytes ever written to disk**;
+  `/Users/james/rewrite` is still empty. Session abandoned mid-question; resuming means
+  re-deriving from raw JSONL.
+- Missing surface: persisted pending-decisions register; execution state in the artifact
+  (delivery recording); a durable current-state/next-actions line. The reactive
+  compensations already invented — `.resume.md` briefs, mid-brainstorm handoff docs,
+  memory files — are this surface being hand-built per incident.
+
+### Pattern 2 — Out-of-order work: deciding late what was answerable early
+
+- The chunk-reviews feature was abandoned at Task 6 of 14 on a cost question **the spec's
+  own §8 had answered on 2026-07-27** — the driver approved the spec without the cost
+  verdict ever being put in front of him as a decision (2a37fd96). The definitional pivot
+  ("chunking should be about components") came at Task 6; `component` appeared zero times
+  in spec, plan, or skill.
+- The calm-theme palette ruling was made **through a text widget mid-burndown**; the
+  driver first saw the rendered result 10 minutes after merging the 12-task cycle, and
+  spent the rest of the day on a second cycle redoing it ("the layout and coloring
+  renders a bit... monochrome", SteadyShip2 2d176ed2). Wrong-order caused by deciding
+  visuals without a visual.
+- The moss demo hand-hack ("i just reallly want to demo moss, so lets do my thing first")
+  broke 3 tests, shipped a wrong Python floor, and spawned three debugging sessions —
+  while the 39-task plan containing the same capability was at Task 3. The lidarr
+  `quick_add.py` one-off (built in 2m12s) invalidated the formal plan's cold-start ground
+  truth: "Task 16 would have reported a false blocking bug."
+- Mid-cycle incremental merges ("merge what you have to main so i can test") exist
+  because **main is the only surface the driver can put on his phone** — and one such
+  merge shipped a cross-cycle regression to the device ("when i open the app from a
+  reminder i get stuck on the privacy cover"): two concurrent cycles touched app-launch
+  behavior and "neither cycle's spec mentions the other."
+- Missing surfaces: decision-relevant evidence replayed at the gate that commits to it
+  (cost tables, rendered visuals, demo-readiness vs plan position); branch-testability
+  without merging.
+
+### Pattern 3 — Driver-initiated concurrency with no cross-session surface (the multiplier)
+
+The single largest failure class. Every ID collision in this document, plus:
+
+- **The same 11-task albumbrainz plan executed by two sessions at once** — Tasks 1–3
+  implemented and double-reviewed twice, two definitions of the same function in one
+  file, an explicit plea ("please close one of the two sessions before either continues")
+  that went unheeded, a 13.8GB parquet corrupted by a mid-write kill, and the monthly
+  spend limit hit mid-duplication.
+- **A 22-commit merge onto the wrong branch** — the main checkout was sitting on another
+  session's active branch (lidarr session, spotify repo).
+- The same `demo.sh` bug pasted into **two fresh sessions 76 seconds apart** and fixed
+  twice, uncoordinated; peak ~6 live sessions in one repo family.
+- A spec's evidence base invalidated **mid-burndown** by the driver's other session's
+  commits — including an H-severity "delete runs.db" instruction that would have
+  destroyed a live parked run, caught only by a reviewer independently re-measuring
+  (listentothese 2774a9b6 / 728fcbee).
+- Sessions cannot tell the driver and his other sessions apart ("James added PB-0029 and
+  PB-0030 in parallel" — it was his other session), and the driver cannot tell his
+  sessions apart ("whats your session number" asked in both of two concurrent sessions;
+  a shell command typed into a chat; "sorry i meant look at this / cd
+  /Users/james/spotify_history_tools").
+- **The driver is the only message bus**: hand-carried heads-ups between sessions,
+  transfer prompts ("wquikly turn this into a transfer prompyt so the other one can pick
+  it up"), one session committing another session's work product, and — the failure mode
+  when ferrying is missed — one session spending 20 minutes designing scope belonging to
+  a sibling thread ("reminders being worked on IN A sepwarate thread plz focus on
+  insights").
+- This session's own contribution: a live PB-0028 collision (analysis session vs
+  file-per-issue gate, both minting PB-0028 within minutes on 2026-08-04; repaired at
+  774be1d). The phenomenon reproduced *inside the analysis of the phenomenon*.
+- Missing surfaces: atomic ID allocation; a cross-session registry of in-flight cycles,
+  branches, dirty files, and pending gates; run/process ownership ("which session owns
+  this pod/server/file").
+
+### Pattern 4 — Instructions re-stated because persistence is invisible
+
+- "No Fable" was re-typed on **at least five surfaces across three repos in one day** —
+  after the enforcing hook already existed. In-flight sessions kept dispatching Fable up
+  to 3h08m after the global fix, so the driver kept re-issuing defensively ("dont
+  forget, no fable" — third time in one session).
+- "how did i save this?" — answer, after a full config hunt: **nowhere**. The driver
+  demonstrably cannot distinguish persisted config from same-session conversational
+  constraints; the spandapowers `config` skill with provenance existed and was never
+  invoked.
+- Reviewer-budget preferences ("opus/sonnet, max 4 rounds") re-typed from scratch in
+  three sessions across two repos in ~26 hours. The no-pickers instruction was stated at
+  least three times and memorialized twice (a duplicate memory the assistant later had
+  to consolidate).
+- Missing surface: visible resolved-config-with-provenance at run start (exactly the
+  feature 81920ed1 was building while exhibiting the failure), plus propagation of new
+  standing instructions into already-open sessions.
+
+### Pattern 5 — Driver absence is unmodeled
+
+One unobservable fact — "is the driver looking?" — produced four distinct costs: a
+41-minute gate silence misread as decision ambiguity and minted as a backlog item
+(PB-0041, resolved "no the gate is good i wa just tabbed away"); a 44-minute stall on a
+4-item decision batch; a background cascade that "sailed through decision points you were
+supposed to get" while the driver live-tested in a browser; and runs parked indefinitely
+at gates ($0.197 stranded at `awaiting-confirm` since 2026-08-03, blocking a task that
+would delete it). PB-0002 (resume) and PB-0003 (signal the developer) are this pattern's
+oldest open entries — filed 2026-07-24, kept-open twice, and the evidence has only
+compounded since.
+
+### What the confusion evidence demands
+
+Almost every missing surface above already has an open artifact waiting on it — the
+driver-confusion corpus is the demand signal for the existing queue: delivery recording
+(PB-0023, specced) for execution state; file-per-issue (specced) for ID atomicity;
+conversational prompts (specced) for decision context; PB-0002/PB-0003 for absence and
+resume; PB-0026 for transfer prompts; `/backlog` for the pending-decision register. The
+two genuinely new demands: a **cross-session registry** (in-flight cycles, branches,
+dirty expensive files, pending gates, session identity — the driver himself proposed it:
+"is this perhaps an oppurtunity to write a session management plugin"), and
+**gate-time evidence replay** (cost tables, rendered visuals) so approvals are made
+looking at what they commit to.
+
 ## Recommended actions (state as of 2026-08-04)
 
 1. **Reconcile live ID collisions before merges:** SteadyShip2 main vs `insights-ui` worktree
