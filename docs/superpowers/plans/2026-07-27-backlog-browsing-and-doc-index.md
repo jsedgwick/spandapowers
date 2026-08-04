@@ -14,8 +14,8 @@
 
 ## RESUME STATE — read this first
 
-**ALL 14 TASKS ARE DONE except two paid steps of Task 14. Final verification passed.**
-Every step is ticked `- [x]` below except those two. Do not re-run anything else.
+**ALL 14 TASKS ARE DONE, including the paid live sessions (run 2026-08-04). Final verification
+passed.** Every step is ticked `- [x]` below. Do not re-run anything.
 
 | Task | State | Commits |
 |---|---|---|
@@ -33,14 +33,25 @@ Every step is ticked `- [x]` below except those two. Do not re-run anything else
 | 10 — `observed:` increment | done | `263a55c` |
 | 11 — brainstorming | done, human-reviewed | `800d842` |
 | 12 — writing-plans | done, human-reviewed | `fa692b8` |
-| 14 — Harness + live tests | **partial** | `a13753b` |
+| 14 — Harness + live tests | done | `a13753b`, `c756a89`, + live-run record |
 
-**The only outstanding work is Task 14 Steps 2 and 5 — three headless sessions that cost real
-money and have NOT been run.** Everything else in Task 14 (the harness extension, the prompts, the
-README) is committed, and the extension was verified without spending a session: `bash -n`, the
-usage block, and the assertion logic against a synthetic `stream-json` log including a
-no-JSON-at-all case that proves the `|| true` on the `jq` pipe is load-bearing.
-`tests/backlog/live/README.md` states plainly that the three live tests are written and unexecuted.
+**The paid sessions ran on 2026-08-04 and all three pass.** Running them surfaced two more
+defects, both fixed:
+
+- **Harness portability (`c756a89`):** GNU `timeout` does not exist on stock macOS, so
+  `run-test.sh` died with `timeout: command not found` before `claude` ever launched — and the
+  `|| true` swallowed it, misreporting the dead session as "skill NOT triggered". The fix adds a
+  `timeout` → `gtimeout` → perl `alarm`+`exec` fallback, plus a loud exit-2 `HARNESS ERROR` when
+  the log contains no stream-json at all, so an environment failure can never again read as a
+  trigger verdict.
+- **Turn budget:** the zero-match test's 3-turn cap died at `error_max_turns` — the Skill call
+  plus locating and reading the backlog consumed all three turns before the session could answer.
+  Raised to 6 in `tests/backlog/live/README.md` (the positive `query.txt` command has the same
+  shape and was raised on the same evidence, but remains unexecuted).
+
+Results: backward-compat run passed with no content-assertions block; zero-match printed the
+honest one-liner and no PB ids; the spec→plan chain produced no supersession prompt, verified
+non-vacuous — the session read the spec, the backlog, and the existing plan for the same spec.
 
 **Two plan defects were found by running things, and both are fixed above:** the `--all` flag
 carried four senses rather than one (`f1cf5d7`), and the final-verification backlog check asserted
@@ -2157,7 +2168,7 @@ else
 fi
 ```
 
-- [ ] **Step 2: Verify the extension is backward-compatible**
+- [x] **Step 2: Verify the extension is backward-compatible**
 
 Run: `./tests/skill-triggering/run-test.sh writing-plans ./tests/skill-triggering/prompts/writing-plans.txt`
 Expected: behaves exactly as before — no `=== Content assertions ===` block, since both new arguments are empty. **This costs one live session.**
@@ -2276,7 +2287,7 @@ warning-count claims in particular are output-content assertions, which is preci
 extension exists for.
 ````
 
-- [ ] **Step 5: Run the two cheapest negative assertions**
+- [x] **Step 5: Run the two cheapest negative assertions**
 
 From `tests/backlog/live/`, set `ROOT="$(git rev-parse --show-toplevel)"` and run the two commands
 in the README's "negative assertions" section — **with the `"$ROOT"` argument**. Expected: both exit

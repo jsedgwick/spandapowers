@@ -25,7 +25,7 @@ The session runs with `--dangerously-skip-permissions` in that directory. Start 
 
 ```bash
 # /backlog reaches the skill and prints PB ids
-../../skill-triggering/run-test.sh backlog ./prompts/query.txt 3 'PB-[0-9]{4}' '' "$ROOT"
+../../skill-triggering/run-test.sh backlog ./prompts/query.txt 6 'PB-[0-9]{4}' '' "$ROOT"
 ```
 
 ## The negative assertions — these matter most
@@ -35,7 +35,10 @@ documents surfaced for every topic. The tests worth writing are the silences.
 
 ```bash
 # Zero-match query prints the honest one-liner and NOT a padded list
-../../skill-triggering/run-test.sh backlog ./prompts/zero-match.txt 3 \
+# (6 turns, not 3: the skill invocation plus locating and reading the backlog
+# and index consume 3-4 turns before the session can answer at all — a 3-turn
+# budget dies at error_max_turns with no text, observed 2026-08-04)
+../../skill-triggering/run-test.sh backlog ./prompts/zero-match.txt 6 \
   'nothing in the backlog or index touches' 'PB-[0-9]{4}' "$ROOT"
 
 # No supersession prompt on the spec -> plan chain
@@ -56,7 +59,12 @@ both a matching and a non-matching pattern plus a log containing no JSON at all.
 confirms the `|| true` on the `jq` pipe is load-bearing — without it a log of interleaved stderr
 kills the script under `set -e` with no verdict, which is indistinguishable from a real failure.
 
-**None of the three live tests below has been run yet.** They are written and unexecuted.
+**Run record (2026-08-04):** the two negative assertions were executed and pass — zero-match
+printed the honest one-liner and no PB ids (at the 6-turn budget; 3 turns died at
+`error_max_turns` before any text), and the spec→plan chain produced no supersession prompt,
+verified non-vacuous (the session read the spec, the backlog, and the existing plan). The
+positive `query.txt` claim above has **not** been executed; its turn budget was raised 3→6 on
+the zero-match evidence, since the tool-call sequence is identical.
 
 ## Still to be written
 
