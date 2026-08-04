@@ -1,0 +1,17 @@
+---
+id: PB-0027
+status: done
+origin: standalone · 2026-08-03 · manual
+summary: "The spec and plan advisory gates still batch decisions into a widget, so the format diverges from the sweep"
+resolution: "implemented by spec docs/superpowers/specs/2026-08-03-conversational-decision-prompts-design.md (2026-08-04) — all gates, the sweep, the launch check, and spike escalations converted to the conversational decision contract"
+---
+
+# PB-0027 — The spec and plan advisory gates still batch decisions into a widget, so the format diverges from the sweep
+
+## Value
+
+The standalone sweep is being changed to walk backlog decisions one at a time in chat prose, because the widget format was measured to fail in practice — a user rejected two `AskUserQuestion` sweeps in a row on 2026-08-03, and packing fuller explainers into the widget's question text did not fix it; the format itself was the problem. The spec-review gate (`skills/brainstorming/SKILL.md:216`) and the Execution Handoff gate (`skills/writing-plans/SKILL.md:177`) drive the same decision sets through the same widget and are deliberately left unchanged for now, so the product will ship two different decision experiences over one shared transition table. The argument that the gates need it *more* is real: at a gate the items are brand new, the user has never seen them, and they are being asked to commit to a fold-in edit against a spec they are still reading — strictly less context than a sweep, where every item has been sitting in the backlog and can be read at leisure. There is also a latent simplification blocked behind this: the `≤4 items per AskUserQuestion call` cap and the "prompt only the 4 highest-confidence if more are eligible" rule exist **solely** because the widget caps at four questions. They are a tool constraint masquerading as a product rule, and while the gates keep the widget, a genuinely eligible fifth item is silently left `undecided` at every gate that surfaces more than four.
+
+## Suggestion
+
+Consider extending the conversational decision format from the sweep to both advisory gates, and deleting the four-item cap along with it — the cap has no justification once the widget is gone, and its removal is the substantive win rather than the presentation change. The countervailing cost is real and should be designed against rather than waved away: four items conversationally is four round-trips in the middle of a run the user is trying to finish, where the widget's one-shot batching is deliberate anti-derailment. Worth exploring a middle form — a single prose block presenting all eligible items with their explainers, pros and cons, then one free-text reply resolving several at once — which keeps comprehension high without paying a round-trip per item. Whatever the shape, the fold-in option deserves special handling at the gates specifically, since it is the only outcome that edits the artifact mid-run and therefore the only one where a hasty yes is expensive; the case for *not* tackling something immediately should be stated as carefully as the case for doing it. Sequencing: after the sweep-side change lands and there is real evidence of how the prose format reads, and deliberately not while `brainstorming` and `writing-plans` are being edited by the in-flight backlog-browsing plan at its Tasks 11 and 12 — concurrent edits to those two files are how a whole-section clobber already happened once on this branch.
