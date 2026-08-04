@@ -1465,7 +1465,7 @@ git commit -m "feat(product-advisor): persist observed: count on re-observation"
 step 10 context-file guard, and the step 10 close-out flip. Missing any one silently loses the link
 on some runs — which is exactly the defect the spec's burndown caught twice. Do all three.
 
-- [ ] **Step 1: Add `backlog` to precondition (e)'s dispatch list**
+- [x] **Step 1: Add `backlog` to precondition (e)'s dispatch list**
 
 Precondition (e) carries an **enumerated** list of config-consuming skills, and Steps 2 and 3 below
 add two `backlog` invocations (`surface` and `register`) that consume config keys. Leave the list
@@ -1483,7 +1483,7 @@ to:
 reads `backlog_surfacing` and `backlog_registration` from the forwarded value and must never
 re-resolve them, so it belongs in this list.
 
-- [ ] **Step 2: Add the run-start surfacing precondition**
+- [x] **Step 2: Add the run-start surfacing precondition**
 
 Insert **after the `Top-level detection` paragraph and the `This check is INDEPENDENT of
 advisor_intent` paragraph that closes the launch-check block** — that is, at the end of the
@@ -1516,7 +1516,7 @@ holds fewer rows than there are indexable documents, print one line —
 moment the user is most likely to want prior art.
 ```
 
-- [ ] **Step 3: Add `register` to step 6**
+- [x] **Step 3: Add `register` to step 6**
 
 Change checklist item 6 from:
 
@@ -1530,7 +1530,7 @@ to:
 6. **Write design doc** — save to `docs/superpowers/specs/YYYY-MM-DD-<topic>-design.md`, invoke the `backlog` skill in `register` mode for that path (passing the originating idea or handoff document as `predecessor path` when this run was seeded from one, else *none*, and `resolved_config`, from which `register` reads `backlog_registration`), and commit — the index line rides this commit, no new commit is created
 ```
 
-- [ ] **Step 4: Widen step 8 sub-step 1 — the PRIMARY write site**
+- [x] **Step 4: Widen step 8 sub-step 1 — the PRIMARY write site**
 
 In checklist step 8, sub-step 1, change:
 
@@ -1542,7 +1542,7 @@ to:
 If this run was launched carrying `Promoted-from: PB-NNNN` **or has a `PB-NNNN` set in run state by run-start topic surfacing**, write that as a `Promoted-from: PB-NNNN` line in this file
 ```
 
-- [ ] **Step 5: Add the eligibility exclusion at step 9**
+- [x] **Step 5: Add the eligibility exclusion at step 9**
 
 Append **at the end of checklist item 9** — after its closing sentence "Do NOT add a second pause —
 the decision questions ride the existing spec-review gate." The phrase "Hold that eligibility list
@@ -1553,7 +1553,7 @@ follows it.
 **Exclude a surfacing-linked `PB-NNNN` from that list.** If run-start topic surfacing linked this run to an entry, that entry is already bound to this run's outcome and the close-out at step 10 owns it. Leaving it in the list would let a "keep open" or "dismiss" answer at the gate be overwritten moments later by the close-out flip. `product-advisor`'s own eligibility computation is untouched — the exclusion is a fact about this run, not about the entry.
 ```
 
-- [ ] **Step 6: Widen both step 10 sites**
+- [x] **Step 6: Widen both step 10 sites**
 
 In checklist step 10's **Context-file existence guard**, change:
 
@@ -1575,7 +1575,7 @@ to:
 if this run carries `Promoted-from: PB-NNNN` **or has a `PB-NNNN` set in run state by run-start topic surfacing**, flip that backlog entry `open → done` — with `resolution: promoted → spec at <path>` for a promoted launch, or `resolution: linked at brainstorm start → spec at <path>` for a surfacing-linked run, since nothing promoted the latter; the run found it
 ```
 
-- [ ] **Step 7: Verify all six edits landed**
+- [x] **Step 7: Verify all six edits landed**
 
 **Count occurrences, not lines.** Two of the three widening sites — the step 10 **Context-file
 existence guard** and the step 10 **close-out flip** — live on the *same physical line* of
@@ -1597,7 +1597,7 @@ If the first number is not exactly 3, one of the three sites was missed — find
 To see which, run `grep -n 'set in run state by run-start topic surfacing' skills/brainstorming/SKILL.md`:
 it should report **two distinct line numbers**, the second one twice over in the `-o` count.
 
-- [ ] **Step 8: Commit**
+- [x] **Step 8: Commit**
 
 ```bash
 git add skills/brainstorming/SKILL.md
@@ -1618,7 +1618,7 @@ section and "Omit all of this on any of three" in the other — and on a `No sug
 commonest path of all, the executor follows the second and the plan file plus its `doc-index.md` line
 sit uncommitted with no owner. Steps 2 and 3 are one fix at two sites; do not do either alone.
 
-- [ ] **Step 1: Add `register` at the plan-save step, and add `backlog` to the run-start dispatch list**
+- [x] **Step 1: Add `register` at the plan-save step, and add `backlog` to the run-start dispatch list**
 
 Two edits, both in `skills/writing-plans/SKILL.md`. First, the plan-save step. Change:
 
@@ -1653,7 +1653,7 @@ to:
 `register` reads `backlog_registration` from the forwarded value and must never re-resolve it, so it
 belongs in this list.
 
-- [ ] **Step 2: Broaden the commit in § "Product Advisory Pass"**
+- [x] **Step 2: Broaden the commit in § "Product Advisory Pass"**
 
 In § "Product Advisory Pass", the commit sentence currently reads:
 
@@ -1665,7 +1665,7 @@ Add immediately after that sentence:
 **The plan file and its `doc-index.md` line are committed here too, and that commit is unconditional with respect to the three omit conditions above.** `writing-plans` has no other commit site — its "Step 5: Commit" is part of the plan *template*, an instruction to whoever later executes the plan — so an index line appended at plan-save would otherwise sit uncommitted with no named owner, on the commonest path of all (a `No suggestions.` advisor run). Stage and commit whenever **any** of the plan file, `docs/superpowers/doc-index.md`, or `docs/superpowers/product-backlog.md` is dirty, folding the backlog in only if it too is dirty.
 ```
 
-- [ ] **Step 3: Carve the commit out of § "Execution Handoff"'s omit clause**
+- [x] **Step 3: Carve the commit out of § "Execution Handoff"'s omit clause**
 
 This is the second statement of the same commit. In § "Execution Handoff", the sentence currently
 reads:
@@ -1681,7 +1681,7 @@ Apply each choice's transition (the decision-outcome set in the Product Advisory
 The three omit conditions now scope to the advisory work only. The commit is stated once per section
 and says the same thing in both, which is the whole point of doing Steps 2 and 3 together.
 
-- [ ] **Step 4: Verify**
+- [x] **Step 4: Verify**
 
 Run:
 ```bash
@@ -1709,7 +1709,7 @@ amended.
 The seventh is **1** — `backlog` appended to the run-start config-consuming list (Step 1's second
 edit). A `0` means that list is already stale.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add skills/writing-plans/SKILL.md
