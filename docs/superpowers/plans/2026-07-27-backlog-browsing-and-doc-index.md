@@ -1292,7 +1292,7 @@ git commit -m "feat(backlog): checked, decisions, commits, error handling"
 **Files:**
 - Create: `commands/backlog.md`
 
-- [ ] **Step 1: Write the command**
+- [x] **Step 1: Write the command**
 
 ```markdown
 ---
@@ -1335,7 +1335,7 @@ exists because the bare `/config` collides with a Claude Code built-in and users
 type the namespaced form; `/backlog` has no such collision, so the heading would be cargo-culted
 structure. The one portable-path sentence is folded into the prose instead.
 
-- [ ] **Step 2: Verify**
+- [x] **Step 2: Verify**
 
 Run:
 ```bash
@@ -1345,7 +1345,7 @@ wc -l commands/backlog.md
 ```
 Expected: valid frontmatter; the zero-dispatch prohibition present; well under `commands/config.md`'s 120 lines, since this one delegates.
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add commands/backlog.md
