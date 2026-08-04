@@ -680,7 +680,7 @@ git commit -m "feat(backlog): relevance bands and importance ordering"
 **Files:**
 - Modify: `skills/backlog/SKILL.md`
 
-- [ ] **Step 1: Append the arguments section**
+- [x] **Step 1: Append the arguments section**
 
 ````markdown
 ## `browse` mode
@@ -729,7 +729,7 @@ No `--status` or `--decision` flags. The bare view already buckets by decision a
 conversation covers the rest; flags that duplicate the default view do not earn their place.
 ````
 
-- [ ] **Step 2: Append the two output modes**
+- [x] **Step 2: Append the two output modes**
 
 ````markdown
 ### Query mode
@@ -810,7 +810,7 @@ request for that entry, and the same reasoning that makes a `done` id look up wi
 its history print without one.
 ````
 
-- [ ] **Step 3: Verify**
+- [x] **Step 3: Verify**
 
 ```bash
 grep -nE 'Neither falls back|cuts where inbound|stays open' skills/backlog/SKILL.md
@@ -819,7 +819,7 @@ Expected: three hits — the no-fallback rule, the document-section cutoff, and 
 The pattern is `Neither falls back` because that is the wording Step 1 writes; do not edit the prose
 to match a different pattern.
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add skills/backlog/SKILL.md

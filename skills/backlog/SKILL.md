@@ -349,3 +349,125 @@ both tie among the promoted pair so the `PB-NNNN` tiebreak decides it; inbound c
 document under `docs/`, so citing a path here adds one to that path's count — the meta-document
 inflation § "Inbound reference count" warns about, visible in the feature's own documentation. The
 numbers above are as-measured with this section in place, which is what makes them checkable.
+
+## `browse` mode
+
+### Arguments
+
+Four **mutually exclusive forms**, plus one **modifier that composes with the listing forms**:
+
+| Argument | Kind | Effect |
+|---|---|---|
+| *(none)* | form | Bare view. |
+| free text | form | Query mode. |
+| `PB-0012` | form | That one item in full — stored `value` and `suggestion` prose, **plus its history lines**. |
+| `index <path>` | form | Index one document by hand: invoke `register` for that path, prompting for keywords and hook. |
+| `--all` | modifier | **Listings only.** Expand every collapsed line, and include `done` / `wontfix` items and `done` / superseded documents. No effect on the `PB-NNNN` or `index` forms. |
+
+A bare `PB-NNNN` is read as the lookup form, never as query text. To search for the literal string,
+use it inside a longer phrase (`/backlog what happened to PB-0012`), which is free text. A first
+word of exactly `index` followed by a path is the index form; anything else is free text.
+
+**What `index` accepts.** The remainder must be a path that exists under `docs/` and is in the
+indexable set. Anything else — `/backlog index notes about clustering` — is treated as **free text
+and runs as a query**, so the index form can never swallow a search. A nonexistent path, or one the
+exclusion list covers, is refused with a one-line message and no write. An **already-indexed path
+updates its row in place** — `keywords` and `hook` re-prompted, `status`, `checked` and
+`superseded-by` preserved — so re-indexing is how a bad hook is fixed, and no duplicate line is
+ever appended.
+
+**Unknown or malformed id.** `/backlog PB-9999` prints one line — `no such entry: PB-9999 (highest
+is PB-0015)` — and stops. `/backlog PB-12` or `/backlog PB-abc` prints `not a PB id: PB-12` and
+stops. **Neither falls back to a free-text search:** silently reinterpreting a typo'd id as a search
+produces a confidently wrong result, which is worse than a refusal. Neither is an error condition —
+nothing is written, nothing warns.
+
+**A `done` / `wontfix` id looks up normally, without `--all`.** `--all` governs *listings*, where
+hiding closed entries keeps the view actionable; an explicit id is an explicit request for that
+entry. The `resolution:` line prints with it.
+
+**Matched fields — one definition, used by both `browse` and `surface`.** A query is matched
+against, for items: the entry title, `summary:`, `value:` and `suggestion:` prose; for documents:
+`path`, `keywords` and `hook`. **Nothing else** — not `origin:`, not `resolution:`, and never
+document *contents*, which are not read for matching. Both modes use this same list, so a topic
+that surfaces at run-start provably also finds the same rows under `/backlog`.
+
+No `--status` or `--decision` flags. The bare view already buckets by decision and free text plus
+conversation covers the rest; flags that duplicate the default view do not earn their place.
+
+### Query mode
+
+Both nouns in one list, banded by relevance, ordered by importance within a band. Each row carries
+**the fragment that actually matched, labelled with the field it came from** — for an item one of
+`summary:` / `value:` / `suggestion:` (or the title), for a document one of `path` / `keywords` /
+`hook`. Printing a fragment that does not contain the match makes the ordering uncheckable, so
+print whichever matched field carries it.
+
+```
+PB-0011  Persist a cross-run spend history           open · undecided · obs 1 · 0d
+         ↳ summary: "...so a user can tell whether turning a knob actually saved anything"
+docs/superpowers/specs/2026-07-26-configurable-models-and-limits-design.md
+                                                     live · 3 inbound · 1d
+         ↳ keywords: "models, limits, spend, config resolution"
+
+2 matches · 10 open items and 35 docs searched
+```
+
+**The trailing count line is required.** Without it an empty or short result is indistinguishable
+from a broken read.
+
+**Zero matches prints one honest line** — `nothing in the backlog or index touches "clustering"` —
+never a padded list.
+
+After printing, **the chat stays open. Discussion is the point of the command.**
+
+### Bare mode
+
+**Two segmented blocks, not one interleaved list.** Items under their decision buckets, documents
+under their own heading, both ordered by the importance keys above.
+
+```
+undecided
+  PB-0002  Resume an interrupted long autonomous run       obs 1 ·  3d
+  PB-0011  Persist a cross-run spend history               obs 1 ·  0d
+
+unreferenced — still live?
+  docs/superpowers/plans/2026-01-22-document-review-system.md   186d
+  docs/superpowers/plans/2026-05-04-burndown-reviews.md          84d
+  15 more, checked
+  15 more indexed, all referenced
+```
+
+Rows print the full repo-relative `path`.
+
+Only buckets with entries print. The document section **cuts where inbound > 0** — a real cutoff,
+not an arbitrary cap: at one or more inbound references there is nothing to act on, so the
+remainder becomes a single count line.
+
+`checked` **suppresses rather than reorders**, because reordering leaves every zero-inbound
+document printing on every invocation forever, which is the nagging the field exists to stop.
+
+### `--all` is a union of two things, and only two
+
+`--all` means **show more rows**, in exactly two ways, and it applies **only to listings**:
+
+1. **Expand every collapsed count-line** — the `kept-open` item bucket, the checked orphans (with
+   their dates), the referenced-document tail, and the previously-declined unindexed paths.
+2. **Include hidden statuses** — `done` / `wontfix` items and `done` / superseded documents.
+
+Both are honestly the same request, which is why they stay one flag rather than becoming two. What
+they are *not* is an ordering instruction: expansion changes which rows print, never the order they
+print in (§ "Ranking" — `checked` is a pure partition).
+
+So `/backlog --all` is the bare view with all four count-lines expanded and closed rows restored, and
+`/backlog spend --all` is the same query with hidden statuses restored.
+
+**`--all` does nothing on the `PB-NNNN` and `index` forms.** Neither sense above applies to a
+single-entry lookup: one entry has no collapsed lines, and a `done` / `wontfix` id already looks up
+without `--all`. A flag that means something different depending on which form it modifies is a flag
+doing two jobs.
+
+**Instead, an explicit `PB-NNNN` lookup always prints the history lines** (`origin:`, `observed:`,
+`decision:`, `resolution:`) alongside the prose, with no modifier. Naming an entry is an explicit
+request for that entry, and the same reasoning that makes a `done` id look up without `--all` makes
+its history print without one.
