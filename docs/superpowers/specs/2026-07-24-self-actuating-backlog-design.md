@@ -5,6 +5,21 @@
 **Author:** brainstormed with the human partner via `spandapowers:brainstorming`
 **Refines:** the hard half of `PB-0001` in `docs/superpowers/product-backlog.md`
 
+> **Superseded in part (2026-08-04):** every `AskUserQuestion` presentation
+> mechanic in this document — the 4-option cap, the ≤4-items-per-call
+> batching, the 4-highest-confidence gate cap, "Other"-as-defer, and
+> cancel-defers-all — is superseded by
+> `docs/superpowers/specs/2026-08-03-conversational-decision-prompts-design.md`
+> (decisions are conversational, one item per message, uncapped, with defer as
+> a numbered option). This affects six sections: § "Locked-in decisions"
+> item 3, § "The decision question sets", § "Decision state in the backlog"
+> (its "subject to the 4-item cap" sentence), § "At the standalone sweep",
+> § "Own-brainstorm → now" mechanics, and § "Testing". The option sets (as
+> amended: the `fold-in` set gains an explicit numbered "Ask me later") and
+> the choice→effect table remain authoritative here. **Carve-out:** the
+> "up to 3" launch-check bound in § "Own-brainstorm → now" mechanics is
+> retained on purpose — it is a message-length bound, not a widget bound.
+
 ## Problem
 
 The `product-advisor` feature (shipped in `5.0.8-btc.3`) *captures* product ideas
@@ -129,6 +144,12 @@ matched entry's `decision:` state — so a new-idea that de-dups onto a
 decision prompt.
 
 ## The decision question sets
+
+> **Superseded (2026-08-04):** the presentation mechanics in this section
+> (widget calls, the 4-option cap, "Other"-as-defer, cancel-defers-all, the
+> gate cap) are superseded by the conversational decision contract in
+> `docs/superpowers/specs/2026-08-03-conversational-decision-prompts-design.md`.
+> The option sets and the choice→effect table below remain authoritative.
 
 ### At a spec/plan gate (artifact exists — fold-in available)
 

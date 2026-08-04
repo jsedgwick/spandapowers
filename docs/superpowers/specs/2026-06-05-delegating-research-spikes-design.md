@@ -4,6 +4,16 @@
 **Status:** Design — in brainstorming
 **Skill (proposed):** `delegating-research-spikes`
 
+> **Superseded in part (2026-08-04):** this spec's statements that the
+> host→human edge is an `AskUserQuestion` skip-level prompt (the
+> escalation-edge diagram and the two prose restatements below it) are
+> superseded by
+> `docs/superpowers/specs/2026-08-03-conversational-decision-prompts-design.md`:
+> the host bubbles to the human as a conversational escalation message in
+> chat, walked one escalation per message under blocking-question semantics.
+> The escalation lifecycle itself (structured `ESCALATION` return, log append,
+> `SendMessage` resume) is unchanged.
+
 ## 1. Summary
 
 A new orchestrator skill that lets a brainstorming session **delegate a rigorous,
