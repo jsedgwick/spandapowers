@@ -72,6 +72,7 @@ Status: open | done | wontfix. Do not delete entries — set status instead.
 - status: open
 - decision: undecided
 - summary: <the agent's one-line summary — the de-dup key, verbatim>
+- observed: 1 · last 2026-07-24
 - origin: spec · 2026-07-24 · spec "some-feature"
 - value: <full prose, stored so a resurface needs no re-derivation>
 - suggestion: <full prose>
@@ -83,6 +84,14 @@ Status: open | done | wontfix. Do not delete entries — set status instead.
   as `undecided` (backward-compatible with pre-feature entries). Full semantics:
   see `docs/superpowers/specs/2026-07-24-self-actuating-backlog-design.md`
   § "Decision state in the backlog".
+- **`observed:` field** — `N · last <date>`. How many times the advisor has
+  independently rediscovered this idea, and when it last did. Incremented by the
+  re-observation branch of step 4. A **missing `observed:` reads as
+  `1 · last <the entry's origin date>`** — the same backward-compatible discipline
+  the missing `decision:` line has. **No backfill is performed on existing
+  entries and none is needed.** It is the tiebreak inside a decision bucket for
+  `/backlog`'s ordering; an idea the system keeps rediscovering is worth deciding
+  on now.
 
 **Lifecycle — three outcomes, stated once here:**
 
@@ -146,11 +155,11 @@ the explicit request, and explicit intent wins.
 4. **De-dup** (performed by the skill, never the agent — via exact `PB-NNNN` collisions and title-normalized `summary` matches; no fuzzy full-prose comparison). "Title-normalized": the key is the `summary` line; normalization = lowercase, trim, collapse internal whitespace, strip trailing punctuation; equality after that is a match.
    - `resurface PB-NNNN` → validate the ID is real and still `open`. A bad/stale reference (unknown ID, or the entry is `wontfix`/`done`) drops **only that one suggestion**; the rest proceed. (This is the authoritative rule — "skip advisor for this stage" is reserved for crash/malformed-output only.)
    - `new-idea` → compare its normalized `summary` against `open`, `wontfix`, and `done` entries:
-     - match with an `open` entry → **re-observation**: treat as `resurface PB-NNNN` (counted in `{m} resurfaced`); surface the entry's **stored** prose, discard the fresh derivation, do not modify the entry body (an observation date may optionally be appended). No duplicate entry.
+     - match with an `open` entry → **re-observation**: treat as `resurface PB-NNNN` (counted in `{m} resurfaced`); surface the entry's **stored** prose, discard the fresh derivation, and do not modify the entry body **except its `observed:` line, which is the one carve-out**: increment its count and set its date to `current_date`. If the entry has no `observed:` line (every entry written before this change), **write one**, as `observed: 2 · last {current_date}` — the missing line reads as `1`, and this is its second observation. No duplicate entry.
      - match with a `wontfix`/`done` entry → **dropped** (optionally surfaced as "previously dismissed: PB-NNNN"); never appended.
      - otherwise → genuinely new.
 
-5. **Persist.** Append **all** genuinely-new ideas (including `fold-in`-scoped ones) to `backlog_path`, each with: a fresh `PB-NNNN`; `status: open`; the agent's `summary` copied **verbatim** as both the entry heading title and the `summary:` line; an `origin:` stamp of `{stage} · {current_date} · {kind} "{origin_ref}"` — where `{kind}` is determined by stage: `spec` at spec stage, `plan` at plan stage, and `plan` at impl (SDD always executes a plan); the skill composes the kind word and quotes around the bare `origin_ref` (e.g., `spec · 2026-07-24 · spec "some-feature"`). **Exception — `standalone`:** `origin_ref` is the literal `manual` (not an artifact name), so the stamp is the bare `standalone · {current_date} · manual` with no kind word or quotes. Also append the full `value`/`suggestion` prose. Each new entry is written `decision: undecided` (the spec/plan gate decides it in the same run, subject to the 4-item cap; impl leaves it `undecided`; standalone may decide it via the sweep). The skill writes the file; the agent never touches it. This skill makes **no commit** at spec/plan/impl — the parent commits the append (see Parent commit ownership); at standalone, where no parent exists, the skill commits its own append.
+5. **Persist.** Append **all** genuinely-new ideas (including `fold-in`-scoped ones) to `backlog_path`, each with: a fresh `PB-NNNN`; `status: open`; the agent's `summary` copied **verbatim** as both the entry heading title and the `summary:` line; an `origin:` stamp of `{stage} · {current_date} · {kind} "{origin_ref}"` — where `{kind}` is determined by stage: `spec` at spec stage, `plan` at plan stage, and `plan` at impl (SDD always executes a plan); the skill composes the kind word and quotes around the bare `origin_ref` (e.g., `spec · 2026-07-24 · spec "some-feature"`). **Exception — `standalone`:** `origin_ref` is the literal `manual` (not an artifact name), so the stamp is the bare `standalone · {current_date} · manual` with no kind word or quotes. Also append the full `value`/`suggestion` prose. Each new entry is written `observed: 1 · last {current_date}` (its first observation is the one that created it — the same `{current_date}` the `origin:` stamp uses, obtained by running `date +%Y-%m-%d`, never recalled) and `decision: undecided` (the spec/plan gate decides it in the same run, subject to the 4-item cap; impl leaves it `undecided`; standalone may decide it via the sweep). The skill writes the file; the agent never touches it. This skill makes **no commit** at spec/plan/impl — the parent commits the append (see Parent commit ownership); at standalone, where no parent exists, the skill commits its own append.
 
 6. **Surface** (stage-dependent). Order suggestions by `confidence` (high → med → low); show the confidence as a tag on each. Resurfaced ideas carry the fresh `scope-hint`/`confidence` the agent emitted, so they classify and sort like new ones.
    - **spec / plan** — return the suggestions to the parent for presentation at its existing review gate: "the advisor surfaced N product ideas; the `fold-in` ones I can add to the {spec|plan} now; all are logged `open` in the backlog." The return includes an **eligibility list** partitioned into a *prompt* bucket (genuinely-new items + `undecided` items resurfaced this run) and a *mention* bucket (resurfaced `kept-open`/`promoted`/`promoted-now` items — surfaced for context, no decision question); the parent drives one decision question per prompt-bucket item at its gate (§ "Decision question sets"; spec § "The prompt-eligibility rule").
@@ -206,6 +215,9 @@ The skill writes the backlog and, except at standalone, never commits — a pare
 - **plan** — `writing-plans` does the same as part of its Execution Handoff (writing-plans has no separate plan-review gate; the Handoff's user exchange is its natural pre-execution pause and serves as the advisory gate).
 - **impl** — SDD commits the backlog append **before** invoking `finishing-a-development-branch`, so the tree is clean entering finishing. (The impl digest is print-only, so the append is the only advisor artifact to commit.)
 - **standalone** — no parent exists, so **the skill commits the backlog append itself** after writing it (`git add docs/superpowers/product-backlog.md && git commit -m "docs(product-backlog): capture standalone product ideas"`), only if the file changed.
+
+An `observed:` increment dirties `product-backlog.md`, so it is picked up by each parent's existing
+"commit the backlog only if dirty" condition. **No new commit and no new commit condition.**
 
 ## Guarantees
 

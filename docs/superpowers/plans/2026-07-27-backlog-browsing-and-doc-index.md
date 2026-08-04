@@ -1362,14 +1362,14 @@ git commit -m "feat(backlog): thin /backlog command delegating to the skill"
 This is the smallest edit in the plan and the easiest to get wrong. The spec is explicit that
 reading the existing clause generously is **not** sufficient — it must be amended.
 
-- [ ] **Step 1: Read the clause you are amending**
+- [x] **Step 1: Read the clause you are amending**
 
 Run: `grep -n 'do not modify the entry body' skills/product-advisor/SKILL.md`
 Expected: one hit, inside step 4's `re-observation` branch. The full clause reads:
 
 > match with an `open` entry → **re-observation**: treat as `resurface PB-NNNN` (counted in `{m} resurfaced`); surface the entry's **stored** prose, discard the fresh derivation, do not modify the entry body (an observation date may optionally be appended). No duplicate entry.
 
-- [ ] **Step 2: Replace that clause**
+- [x] **Step 2: Replace that clause**
 
 Change it to:
 
@@ -1382,7 +1382,7 @@ the stricter one wins, so the increment silently never happens. The create-if-ab
 just as much: every entry that predates this change lacks the line, so an increment-only rule would
 have nothing to increment on exactly the entries most likely to be re-observed.
 
-- [ ] **Step 3: Add `observed:` to what step 5 writes**
+- [x] **Step 3: Add `observed:` to what step 5 writes**
 
 Step 5 ("Persist") enumerates the fields a genuinely-new entry is written with — `PB-NNNN`,
 `status: open`, the verbatim `summary:`, the `origin:` stamp, the `value`/`suggestion` prose, and
@@ -1400,7 +1400,7 @@ becomes:
 Each new entry is written `observed: 1 · last {current_date}` (its first observation is the one that created it — the same `{current_date}` the `origin:` stamp uses, obtained by running `date +%Y-%m-%d`, never recalled) and `decision: undecided` (the spec/plan gate decides it in the same run, subject to the 4-item cap; impl leaves it `undecided`; standalone may decide it via the sweep).
 ```
 
-- [ ] **Step 4: Add the field to the backlog schema block**
+- [x] **Step 4: Add the field to the backlog schema block**
 
 In `skills/product-advisor/SKILL.md` § "The backlog file", add to the sample entry, after
 `- summary:`:
@@ -1422,7 +1422,7 @@ And add this bullet after the `decision:` field bullet:
   on now.
 ```
 
-- [ ] **Step 5: Note the commit condition is unchanged**
+- [x] **Step 5: Note the commit condition is unchanged**
 
 Add one sentence to § "Parent commit ownership", **after the four per-stage bullets, at the end of
 the section**. Do not insert after the intro paragraph: it ends "Every stage has a named committer:"
@@ -1433,7 +1433,7 @@ An `observed:` increment dirties `product-backlog.md`, so it is picked up by eac
 "commit the backlog only if dirty" condition. **No new commit and no new commit condition.**
 ```
 
-- [ ] **Step 6: Verify**
+- [x] **Step 6: Verify**
 
 Run:
 ```bash
@@ -1447,7 +1447,7 @@ Read the line numbers rather than counting hits: the field bullet names the fiel
 step-5 hit is missing, entries are still being created without the line and the increment is dead
 code.
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add skills/product-advisor/SKILL.md
