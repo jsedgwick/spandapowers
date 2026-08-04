@@ -546,3 +546,89 @@ So **batching is the default guidance, not the fallback**: offer the backfill
 **ten documents at a time, newest first**, and ask whether to continue after each batch. Taking them
 all at once remains available for anyone who wants it; declining entirely is always available, and
 the declined-path memory means the offer does not then nag.
+
+## `register` mode — at document write time
+
+Callers: `brainstorming` step 6 (writing the spec) and `writing-plans` at its plan-save step. Both
+already hold the path, the topic and a one-line hook, so the append costs nothing extra. Status is
+`live`.
+
+**One manual caller**, `/backlog index <path>`, for the document classes nothing self-registers —
+idea docs, handoffs, spikes, research notes. Same mode, same rules; it differs only in that the user
+is prompted for keywords and hook rather than the caller supplying them, that on an already-indexed
+path it updates that row in place rather than appending, and that its predecessor path is always
+*none*.
+
+Gated by `backlog_registration`, **read from the `resolved_config` the caller passes in** (§ "Modes"
+— `brainstorming` and `writing-plans` forward the config they already hold; `/backlog index <path>`
+resolves it itself): `enabled` registers and may prompt, `quiet` registers and never prompts,
+`disabled` does neither. Never re-derive the value by reading a config file when a caller supplied
+one — a second resolution can disagree with the parent's, and the parent's is authoritative.
+
+**When `doc-index.md` does not exist, `register` creates it** — header, column row, and its one real
+row. This is the commonest sequence in a fresh install: a user installs the plugin and writes a spec
+before ever running `/backlog`. Reading "a missing index is treated as empty" as "so append nothing"
+would mean their first several specs silently never register, with nothing saying so. **This is not
+scaffolding** — the prohibition is on creating an *empty* index, and a file created to hold a real
+row is not empty. Reconcile's create-it offer remains the route for a user who wants the back
+catalogue indexed; this only stops a real registration from being dropped on the floor.
+
+### The supersession prompt
+
+Compare the new document against `live` index entries; on a strong topic match ask once, **default
+No**:
+
+```
+? Does this supersede docs/.../2026-07-27-backlog-browsing-design.md
+    [No, both live (default)]  [Yes]  [It extends it]
+```
+
+`It extends it` records nothing — both stay `live`. It exists so the honest answer to a related but
+non-replacing document is not forced into `Yes` or a bare `No`.
+
+**Exactly one question, about exactly one document.** Several `live` entries can match strongly at
+once — a spec, its plan, and an earlier revision of the same subject all match a new spec on the
+same topic. Ask about the **single strongest match only**. Other matches are left alone and can be
+marked superseded by hand while browsing. **"Ask once" means once per `register` call, not once per
+matching entry:** a document write must cost at most one interruption, or the prompt becomes the
+thing people disable. If you cannot separate two matches by strength,
+**ask about neither and say so in one line** — a coin-flip prompt is worse than no prompt.
+
+### It must not misfire on a chain
+
+A chain is a continuation, not a replacement. The exclusion is concrete rather than heuristic:
+**skip the prompt when the match is the run's own predecessor artifact.** Both callers supply that
+path as `register`'s `predecessor path` input:
+
+- **`writing-plans`** passes the spec it is writing *from* — it knows the path because it read it.
+- **`brainstorming`** passes the **originating idea or handoff document when the run was seeded from
+  one**, and *none* otherwise. This is not hypothetical: idea → spec is the identical chain shape,
+  nothing excludes `docs/ideas/` from the index, and the design cycle that produced this feature was
+  a live instance (`docs/ideas/backlog-browsing-and-doc-tracking.md` → its spec). Without the input,
+  every spec written from an idea doc would prompt to supersede the idea doc that produced it.
+
+Any other strong match still prompts. A caller passing *none* simply has no exclusion.
+
+### Non-interactive runs degrade `enabled` to `quiet`
+
+The prompt is an interactive pause, and this feature is required to work in headless and cron runs
+where there is nobody to answer one. Under the shipped default a `claude -p` spec write would
+otherwise block or error — a violation of the governing "never block or break a run" rule. So when
+the run is non-interactive, **append the index line and skip the supersession prompt**, exactly as
+`quiet` does, and note the skip in one line. Nothing is lost that cannot be recovered: supersession
+is markable by hand while browsing.
+
+### Commit site differs by caller
+
+**No new commit is created at either caller.**
+
+- **`brainstorming`** step 6 commits the spec it writes, so the index line rides that commit.
+- **`writing-plans`** does **not** commit the plan document — its "Step 5: Commit" is part of the
+  plan *template*, an instruction to whoever later executes the plan — so there is no plan-save
+  commit to ride. Its **Execution Handoff** is the commit site. The commit already there sits
+  *inside* the advisory block and is omitted on any of three (a `No suggestions.` run, an intent
+  skip, a config-gated skip) — and it is stated **twice**, in § "Product Advisory Pass" and again in
+  § "Execution Handoff" (both statements in `skills/writing-plans/SKILL.md` are amended); **as extended, the commit is
+  unconditional with respect to those three omit conditions** and its trigger broadens from "`product-backlog.md` is dirty" to "any of the
+  plan file, `doc-index.md`, or `product-backlog.md` is dirty", with the backlog folded in only if
+  it too is dirty.

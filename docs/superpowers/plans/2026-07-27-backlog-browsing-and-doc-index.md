@@ -931,7 +931,7 @@ git commit -m "feat(backlog): reconcile, rename detection, declined memory, batc
 **Files:**
 - Modify: `skills/backlog/SKILL.md`
 
-- [ ] **Step 1: Append the register section**
+- [x] **Step 1: Append the register section**
 
 ````markdown
 ## `register` mode — at document write time
@@ -1021,12 +1021,12 @@ is markable by hand while browsing.
   it too is dirty.
 ````
 
-- [ ] **Step 2: Verify**
+- [x] **Step 2: Verify**
 
 Run: `grep -nE 'single strongest match|predecessor artifact|degrade|unconditional with respect' skills/backlog/SKILL.md`
 Expected: all four rules present.
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add skills/backlog/SKILL.md
