@@ -257,14 +257,19 @@ with no parseable `origin:` date sorts last within its bucket, above only the `P
 **Documents** — inbound count ascending (zero first), then age descending, then path ascending.
 Non-`live` documents are excluded from the bare view.
 
-**`checked` is not an ordering key in the bare view** — it *partitions*: checked orphans collapse
-into a count line rather than sorting lower. It becomes an ordering key only under `--all`, where
-those rows are expanded back inline; there, at equal inbound count, `checked` empty prints before
-`checked` set. **`--all` does include non-`live` documents** — they are most of what it adds. But
-**`checked` orders only `live` rows; non-`live` rows sort after all `live` rows at equal inbound
-count.** `checked` is meaningless on a `done` or `superseded-by` row and is empty there by
-construction, so without this every superseded document would float above the orphans a user has
-confirmed are still live — the exact rows `--all` was opened to inspect.
+**`checked` is never an ordering key. It only ever partitions** — checked orphans collapse into a
+count line rather than sorting lower, and `--all` expands that count line back inline **without
+changing anyone's position**. The keys above are the whole order in both views.
+
+This is the one rule to get right, because the obvious alternative is wrong in a way that is hard to
+see. If `checked` were an ordering key under `--all`, it would need two conditions bolted to it —
+order by `checked` only among `live` rows, and sort non-`live` rows after all `live` rows at equal
+inbound count — because `checked` is meaningless on a `done` or `superseded-by` row and empty there
+by construction. Without both conditions every superseded document floats above the orphans the user
+has confirmed are still live, which are the exact rows `--all` was opened to inspect. **Two
+conditional rules existing solely to repair a third rule is the signal that the third rule should not
+exist.** Making `checked` a pure partition deletes all three: expansion changes what is printed, never
+what order it is printed in, and `--all` needs no ordering clause of its own.
 
 **Age** — for both nouns, days since the document's or entry's date. A document's date is the
 `YYYY-MM-DD` **filename prefix** where the filename has one; **a prefix that is not a real calendar

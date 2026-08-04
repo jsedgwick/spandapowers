@@ -554,14 +554,23 @@ with no parseable `origin:` date sorts last within its bucket, above only the `P
 **Documents** — inbound count ascending (zero first), then age descending, then path ascending.
 Non-`live` documents are excluded from the bare view.
 
-**`checked` is not an ordering key in the bare view** — it *partitions*: checked orphans collapse
-into a count line rather than sorting lower. It becomes an ordering key only under `--all`, where
-those rows are expanded back inline; there, at equal inbound count, `checked` empty prints before
-`checked` set. **`--all` does include non-`live` documents** — they are most of what it adds. But
-**`checked` orders only `live` rows; non-`live` rows sort after all `live` rows at equal inbound
-count.** `checked` is meaningless on a `done` or `superseded-by` row and is empty there by
-construction, so without this every superseded document would float above the orphans a user has
-confirmed are still live — the exact rows `--all` was opened to inspect.
+**`checked` is never an ordering key. It only ever partitions** — checked orphans collapse into a
+count line rather than sorting lower, and `--all` expands that count line back inline **without
+changing anyone's position**. The keys above are the whole order in both views.
+
+This is the one rule to get right, because the obvious alternative is wrong in a way that is hard to
+see. If `checked` were an ordering key under `--all`, it would need two conditions bolted to it —
+order by `checked` only among `live` rows, and sort non-`live` rows after all `live` rows at equal
+inbound count — because `checked` is meaningless on a `done` or `superseded-by` row and empty there
+by construction. Without both conditions every superseded document floats above the orphans the user
+has confirmed are still live, which are the exact rows `--all` was opened to inspect. **Two
+conditional rules existing solely to repair a third rule is the signal that the third rule should not
+exist.** Making `checked` a pure partition deletes all three: expansion changes what is printed, never
+what order it is printed in, and `--all` needs no ordering clause of its own.
+
+> **Amended 2026-08-03, after Task 3 shipped.** This paragraph replaced an earlier one that made
+> `checked` an ordering key under `--all`. `skills/backlog/SKILL.md` was edited in place at the same
+> time, so Task 3 stays done — do not re-run it.
 
 **Age** — for both nouns, days since the document's or entry's date. A document's date is the
 `YYYY-MM-DD` **filename prefix** where the filename has one; **a prefix that is not a real calendar
@@ -684,9 +693,9 @@ Four **mutually exclusive forms**, plus one **modifier that composes with the li
 |---|---|---|
 | *(none)* | form | Bare view. |
 | free text | form | Query mode. |
-| `PB-0012` | form | That one item in full — stored `value` and `suggestion` prose. |
+| `PB-0012` | form | That one item in full — stored `value` and `suggestion` prose, **plus its history lines**. |
 | `index <path>` | form | Index one document by hand: invoke `register` for that path, prompting for keywords and hook. |
-| `--all` | modifier | Expand every collapsed line, and include `done` / `wontfix` items and `done` / superseded documents. |
+| `--all` | modifier | **Listings only.** Expand every collapsed line, and include `done` / `wontfix` items and `done` / superseded documents. No effect on the `PB-NNNN` or `index` forms. |
 
 A bare `PB-NNNN` is read as the lookup form, never as query text. To search for the literal string,
 use it inside a longer phrase (`/backlog what happened to PB-0012`), which is free text. A first
@@ -775,11 +784,30 @@ remainder becomes a single count line.
 `checked` **suppresses rather than reorders**, because reordering leaves every zero-inbound
 document printing on every invocation forever, which is the nagging the field exists to stop.
 
-**`--all` composes.** `/backlog --all` is the bare view with the `kept-open` bucket expanded, the
-checked orphans expanded with their dates, the referenced-document tail expanded, and `done` /
-`wontfix` / superseded rows included. `/backlog spend --all` is the same query with hidden statuses
-restored. `/backlog PB-0012 --all` additionally prints the entry's full history lines (`origin:`,
-`observed:`, `decision:`, `resolution:`) rather than just the prose.
+### `--all` is a union of two things, and only two
+
+`--all` means **show more rows**, in exactly two ways, and it applies **only to listings**:
+
+1. **Expand every collapsed count-line** — the `kept-open` item bucket, the checked orphans (with
+   their dates), the referenced-document tail, and the previously-declined unindexed paths.
+2. **Include hidden statuses** — `done` / `wontfix` items and `done` / superseded documents.
+
+Both are honestly the same request, which is why they stay one flag rather than becoming two. What
+they are *not* is an ordering instruction: expansion changes which rows print, never the order they
+print in (§ "Ranking" — `checked` is a pure partition).
+
+So `/backlog --all` is the bare view with all four count-lines expanded and closed rows restored, and
+`/backlog spend --all` is the same query with hidden statuses restored.
+
+**`--all` does nothing on the `PB-NNNN` and `index` forms.** Neither sense above applies to a
+single-entry lookup: one entry has no collapsed lines, and a `done` / `wontfix` id already looks up
+without `--all`. A flag that means something different depending on which form it modifies is a flag
+doing two jobs.
+
+**Instead, an explicit `PB-NNNN` lookup always prints the history lines** (`origin:`, `observed:`,
+`decision:`, `resolution:`) alongside the prose, with no modifier. Naming an entry is an explicit
+request for that entry, and the same reasoning that makes a `done` id look up without `--all` makes
+its history print without one.
 ````
 
 - [ ] **Step 3: Verify**

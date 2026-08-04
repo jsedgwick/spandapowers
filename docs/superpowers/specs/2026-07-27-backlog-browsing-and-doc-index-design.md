@@ -360,14 +360,20 @@ with no parseable `origin:` date sorts last within its bucket, above only the `P
 **Documents** — inbound reference count ascending (zero first), then age descending, then path
 ascending. Non-`live` documents are excluded from the bare view.
 
-**`checked` is not an ordering key in the bare view** — it *partitions*: checked orphans collapse
-into a count line rather than sorting lower (§ "Bare mode"). It becomes an ordering key only under
-`--all`, where those rows are expanded back inline: there, at equal inbound count, `checked` empty
-prints before `checked` set. **`--all` does include non-`live` documents** — they are most of what
-it adds. But **`checked` orders only `live` rows; non-`live` rows sort after all `live` rows at
-equal inbound count.** `checked` is meaningless on a `done` or `superseded-by` row and is empty
-there by construction, so without this every superseded document would float above the orphans a
-user has confirmed are still live — the exact rows `--all` was opened to inspect.
+**`checked` is never an ordering key. It only ever partitions** — checked orphans collapse into a
+count line rather than sorting lower (§ "Bare mode"), and `--all` expands that count line back
+inline **without changing anyone's position**. The keys above are the whole order in both views.
+`--all` does include non-`live` documents, which are most of what it adds; they take their place by
+inbound count, age and path like everything else.
+
+**Amended 2026-08-03** (§ "`--all` is a union of two things, and only two"). This previously made
+`checked` an ordering key under `--all`, which then required two further conditions bolted to it —
+order by `checked` only among `live` rows, and sort non-`live` rows after all `live` rows at equal
+inbound count — because `checked` is meaningless on a `done` or `superseded-by` row and empty there
+by construction. Without both, every superseded document floated above the orphans the user had
+confirmed still live, which are the exact rows `--all` is opened to inspect. **Two conditional rules
+existing solely to repair a third is the signal that the third should not exist.** Making `checked` a
+pure partition deletes all three: expansion changes what is printed, never the order it prints in.
 
 **Age** — for both nouns, days since the document's or entry's date. A document's date is the
 `YYYY-MM-DD` **filename prefix** where the filename has one; **a prefix that is not a real calendar
@@ -545,9 +551,9 @@ Four **mutually exclusive forms**, plus one **modifier that composes with the li
 |---|---|---|
 | *(none)* | form | Bare view above. |
 | free text | form | Query mode. |
-| `PB-0012` | form | That one item in full — stored `value` and `suggestion` prose. |
+| `PB-0012` | form | That one item in full — stored `value` and `suggestion` prose, **plus its history lines**. |
 | `index <path>` | form | Index one document by hand: invokes the skill in `register` mode for that path (§ "Write paths" 1), prompting for keywords and hook. |
-| `--all` | modifier | Expand every collapsed line, and include `done` / `wontfix` items and `done` / superseded documents. |
+| `--all` | modifier | **Listings only.** Expand every collapsed line, and include `done` / `wontfix` items and `done` / superseded documents. No effect on the `PB-NNNN` or `index` forms. |
 
 A bare `PB-NNNN` is read as the lookup form, never as query text. To search for the literal string,
 use it inside a longer phrase (`/backlog what happened to PB-0012`), which is free text. A first
@@ -569,12 +575,33 @@ the index only through reconcile's opt-in backfill, whose decline is remembered,
 declines once and later writes an idea doc has no way to add it. This is one argument on an
 existing command invoking an existing mode, not a new skill and not a new write path.
 
-**`--all` composes.** `/backlog --all` is the bare view with the `kept-open` bucket expanded, the
-checked orphans expanded with their dates, the referenced-document tail expanded, and `done` /
-`wontfix` / superseded rows included. `/backlog spend --all` is the same query with the hidden
-statuses restored — which is how PB-0009 becomes visible in the § "Query mode" example.
-`/backlog PB-0012 --all` additionally prints the entry's full history lines (`origin:`,
-`observed:`, `decision:`, `resolution:`) rather than just the prose.
+### `--all` is a union of two things, and only two
+
+`--all` means **show more rows**, in exactly two ways, and it applies **only to listings**:
+
+1. **Expand every collapsed count-line** — the `kept-open` item bucket, the checked orphans (with
+   their dates), the referenced-document tail, and the previously-declined unindexed paths.
+2. **Include hidden statuses** — `done` / `wontfix` items and `done` / superseded documents.
+
+Both are honestly the same request, which is why they stay one flag rather than becoming two. What
+they are *not* is an ordering instruction: expansion changes which rows print, never the order they
+print in (§ "Ranking" — `checked` is a pure partition).
+
+So `/backlog --all` is the bare view with all four count-lines expanded and closed rows restored, and
+`/backlog spend --all` is the same query with hidden statuses restored — which is how PB-0009 becomes
+visible in the § "Query mode" example.
+
+**`--all` does nothing on the `PB-NNNN` and `index` forms.** Amended 2026-08-03: it previously also
+meant "print the entry's history lines" on `/backlog PB-0012 --all`, which is a third, unrelated
+sense — neither of the two above applies to a single-entry lookup, because one entry has no collapsed
+lines and a `done` / `wontfix` id already looks up without `--all` (below). A flag that means
+something different depending on which form it modifies is a flag doing two jobs.
+
+**Instead, an explicit `PB-NNNN` lookup always prints the history lines** (`origin:`, `observed:`,
+`decision:`, `resolution:`) alongside the prose, with no modifier. Naming an entry is an explicit
+request for that entry, and the same reasoning that makes a `done` id look up without `--all` makes
+its history print without one: answering "what happened with PB-0012?" while withholding the decision
+trail behind a flag is the same absurdity, one step further in.
 
 **Unknown or malformed id.** `/backlog PB-9999` prints one line —
 `no such entry: PB-9999 (highest is PB-0015)` — and stops. `/backlog PB-12` or `/backlog PB-abc`
