@@ -14,7 +14,7 @@
 
 ## The canonical block (reference copy)
 
-Tasks 1–3 each paste this block **byte-identical** into a different file. It is reproduced in full inside each task; this reference copy exists so a reviewer can diff the three pastes against one source. If you change a word here, you must change it in all three tasks.
+Tasks 1–3 each paste this block **byte-identical** into a different file. It is authored once here; Tasks 1–3 each paste this exact block rather than reproducing it inline, so a change here must be carried into all three pastes.
 
 ```markdown
 **The conversational decision contract** (verbatim copy; canonical source:
@@ -59,13 +59,15 @@ a reply that engages the item but is non-committal or unreadable as a choice
 = defer — the item's existing `decision:` value is untouched; say so in one
 line, state-neutrally ("ambiguous — leaving PB-NNNN's decision unchanged"),
 and move on. On a blocking question (a clarifying question, a spike
-escalation), re-ask — never silently defer. "Defer the rest" / "skip the
-rest" defers all remaining items and ends the walk (at the standalone sweep:
-the current pass only — the pass-2 revisit offer is still made; escalation
-batches have no exit ramp). A reply that is not an answer at all — a new
-request or a question aimed at the agent — takes precedence over both defer
-and any stated default: handle it, then offer to resume; unreached items
-keep their existing `decision:` value.
+escalation), re-ask — never silently defer. At a promoted-now launch offer,
+a reply aimed at the offer but unreadable as a pick resolves to the offer's
+stated default ("continue with the original request"). "Defer the rest" /
+"skip the rest" defers all remaining items and ends the walk (at the
+standalone sweep: the current pass only — the pass-2 revisit offer is still
+made; escalation batches have no exit ramp). A reply that is not an answer
+at all — a new request or a question aimed at the agent — takes precedence
+over both defer and any stated default: handle it, then offer to resume;
+unreached items keep their existing `decision:` value.
 
 Walk mechanics: walks are uncapped — all eligible items, oldest-first at
 gates (origin-date order, `confidence` high → med → low as the same-date
@@ -79,6 +81,8 @@ existing `decision:` value untouched (writing no `decision:` line onto a
 legacy entry that has none) — status must never claim an edit that didn't
 land.
 ```
+
+**Amended 2026-08-04:** the answer-semantics paragraph now carries the launch-offer sentence ("At a promoted-now launch offer, a reply aimed at the offer but unreadable as a pick resolves to the offer's stated default…"), which defines the "stated default" the launch-check edits in Tasks 2–4 refer to. Tasks 1–3 must paste **this** amended version of the block — an earlier copy is stale.
 
 ---
 
@@ -183,8 +187,10 @@ Replace with:
 
 - [ ] **Step 6: Drop `batching` from the Triage-only mode rules list**
 
-Current: `All sweep rules (passes, eligibility, batching, self-commit) are identical`
-Replace with: `All sweep rules (passes, eligibility, self-commit) are identical`
+The sentence is line-wrapped in the file (`All sweep rules` ends one line, the parenthetical opens the next), so edit only the unwrapped fragment — it occurs once.
+
+Current: `(passes, eligibility, batching, self-commit)`
+Replace with: `(passes, eligibility, self-commit)`
 
 - [ ] **Step 7: Verify no stray widget references remain in this file**
 
@@ -219,6 +225,11 @@ Replace with (this exact sentence is also used in Tasks 3 and 4 — keep the thr
 If any exist, offer to launch one now in a **single conversational message** (one decision, not an item walk): up to 3 items (oldest by origin date), each with a one-to-two-line explainer (what it is, why it was promoted, when), numbered `1..N`, with "continue with the original request" as the last numbered option and the **stated default**. A bare digit answers; a reply aimed at the offer but unreadable as a pick resolves to the default; a reply aimed at the agent is handled first and the offer re-made.
 ```
 
+Then, in the **same paragraph**, clear the renamed-option residue at its end (the last option is no longer labelled "Continue"):
+
+Current: `On "Continue," proceed.`
+Replace with: `On the continue option, proceed.`
+
 - [ ] **Step 2: Rewrite checklist step 10's batch-apply sentence to in-walk application**
 
 Current text (step 10, second paragraph opening):
@@ -249,16 +260,16 @@ defer/undecided ("Ask me later", or a reply that engages the item but is non-com
 
 - [ ] **Step 4: Strike the gate cap in the User Review Gate section and insert the canonical block**
 
-In the User Review Gate section, current text:
+In the User Review Gate section, the gate paragraph carries **both** the cap and a batch-apply sentence; replace them together. Current text (one contiguous span inside that paragraph):
 
 ```markdown
-one decision question per eligible (prompt-bucket) item per the self-actuating-backlog spec § "The decision question sets" (option set by `scope-hint`; ≤4 items per `AskUserQuestion` call, the 4 highest-confidence if more are eligible, the rest stay `undecided`), with mention-bucket items mentioned, not prompted.
+one decision question per eligible (prompt-bucket) item per the self-actuating-backlog spec § "The decision question sets" (option set by `scope-hint`; ≤4 items per `AskUserQuestion` call, the 4 highest-confidence if more are eligible, the rest stay `undecided`), with mention-bucket items mentioned, not prompted. Apply each choice's transition (the decision-outcome set in checklist step 10), perform any fold-in edits to the spec, then commit the backlog if dirty.
 ```
 
 Replace with:
 
 ```markdown
-one conversational decision per eligible (prompt-bucket) item per the self-actuating-backlog spec § "The decision question sets" (option set by `scope-hint`; the walk is uncapped — every eligible item is prompted, oldest-first), with mention-bucket items mentioned, not prompted. The walk follows the contract below.
+one conversational decision per eligible (prompt-bucket) item per the self-actuating-backlog spec § "The decision question sets" (option set by `scope-hint`; the walk is uncapped — every eligible item is prompted, oldest-first), with mention-bucket items mentioned, not prompted. Each choice's transition (the decision-outcome set in checklist step 10) and any fold-in edits to the spec are applied **immediately, as the walk reaches that item** — never batched to the end; commit the backlog once, after the walk, if dirty. The walk follows the contract below.
 ```
 
 Then paste the full canonical block (byte-identical to "## The canonical block (reference copy)" at the top of this plan) as new paragraphs at the end of the User Review Gate section, after the paragraph that ends "Only proceed once the user approves."
@@ -283,8 +294,10 @@ Also update the matching line in "The Process" section: `- Prefer multiple choic
 
 - [ ] **Step 6: Verify**
 
-Run: `grep -n "AskUserQuestion\|4 highest-confidence\|cancelled question\|Multiple choice" skills/brainstorming/SKILL.md`
+Run: `grep -in "AskUserQuestion\|4 highest-confidence\|cancelled question\|multiple choice" skills/brainstorming/SKILL.md`
 Expected: no output (zero matches).
+
+(The `-i` is load-bearing: the two "multiple choice" occurrences differ in case — the Key Principles line edited in Step 5 reads `Multiple choice preferred`, the "The Process" line also edited in Step 5 reads `multiple choice questions`. A case-sensitive grep would pass while the lowercase line was still unconverted.)
 
 Run: `grep -c "conversational decision contract" skills/brainstorming/SKILL.md`
 Expected: at least 2 (the step-10 pointer and the block itself).
@@ -317,6 +330,11 @@ Replace with (byte-identical to the Task 2 Step 1 replacement — the three copi
 If any exist, offer to launch one now in a **single conversational message** (one decision, not an item walk): up to 3 items (oldest by origin date), each with a one-to-two-line explainer (what it is, why it was promoted, when), numbered `1..N`, with "continue with the original request" as the last numbered option and the **stated default**. A bare digit answers; a reply aimed at the offer but unreadable as a pick resolves to the default; a reply aimed at the agent is handled first and the offer re-made.
 ```
 
+Then, in the **same paragraph**, clear the renamed-option residue at its end:
+
+Current: `On "Continue," proceed with plan-writing.`
+Replace with: `On the continue option, proceed with plan-writing.`
+
 - [ ] **Step 2: Rewrite the Product Advisory Pass batch-apply sentence**
 
 Current text:
@@ -347,19 +365,19 @@ defer/undecided ("Ask me later", or a reply that engages the item but is non-com
 
 - [ ] **Step 4: Strike the gate cap in the Execution Handoff section and insert the canonical block**
 
-Current text (Execution Handoff, advisory-gate paragraph):
+The advisory-gate paragraph carries **both** the cap and a batch-apply sentence; replace them together. Current text (one contiguous span inside the Execution Handoff advisory-gate paragraph):
 
 ```markdown
-one decision question per eligible (prompt-bucket) item per the self-actuating-backlog spec § "The decision question sets" (option set by `scope-hint`; ≤4 items per `AskUserQuestion` call, the 4 highest-confidence if more are eligible, the rest stay `undecided`), with mention-bucket items mentioned, not prompted.
+one decision question per eligible (prompt-bucket) item per the self-actuating-backlog spec § "The decision question sets" (option set by `scope-hint`; ≤4 items per `AskUserQuestion` call, the 4 highest-confidence if more are eligible, the rest stay `undecided`), with mention-bucket items mentioned, not prompted. Apply each choice's transition (the decision-outcome set in the Product Advisory Pass section above), perform any fold-in edits to the plan, then commit the backlog if dirty — all before dispatching the execution skill.
 ```
 
 Replace with:
 
 ```markdown
-one conversational decision per eligible (prompt-bucket) item per the self-actuating-backlog spec § "The decision question sets" (option set by `scope-hint`; the walk is uncapped — every eligible item is prompted, oldest-first), with mention-bucket items mentioned, not prompted. The walk follows the contract below.
+one conversational decision per eligible (prompt-bucket) item per the self-actuating-backlog spec § "The decision question sets" (option set by `scope-hint`; the walk is uncapped — every eligible item is prompted, oldest-first), with mention-bucket items mentioned, not prompted. Each choice's transition (the decision-outcome set in the Product Advisory Pass section above) and any fold-in edits to the plan are applied **immediately, as the walk reaches that item** — never batched to the end; commit the backlog once, after the walk and before dispatching the execution skill, if dirty. The walk follows the contract below.
 ```
 
-Then paste the full canonical block (byte-identical to "## The canonical block (reference copy)" at the top of this plan) at the end of the Execution Handoff section, after the "**If Inline Execution chosen:**" bullet list.
+Then paste the full canonical block (byte-identical to "## The canonical block (reference copy)" at the top of this plan) as new paragraphs **immediately after that advisory-gate paragraph** — i.e. after the sentence ending "...a config-gated skip where the invoked skill returned its 'skipped by config' notice." and before the `**"Plan complete and saved to ...` execution-choice text. (Same placement as Task 2's: the block sits with the gate it governs, not below the dispatch instructions.)
 
 - [ ] **Step 5: Verify**
 
@@ -394,7 +412,12 @@ Replace with (byte-identical to the Task 2 Step 1 replacement):
 If any exist, offer to launch one now in a **single conversational message** (one decision, not an item walk): up to 3 items (oldest by origin date), each with a one-to-two-line explainer (what it is, why it was promoted, when), numbered `1..N`, with "continue with the original request" as the last numbered option and the **stated default**. A bare digit answers; a reply aimed at the offer but unreadable as a pick resolves to the default; a reply aimed at the agent is handled first and the offer re-made.
 ```
 
-All surrounding skill-specific text (the `advisor_intent`-independence sentence, the "SDD hosts this launch check ONLY" sentence, the `deferred-request` phrasing) is untouched.
+Then, in the **same paragraph**, clear the renamed-option residue:
+
+Current: `On "Continue," proceed with the rest of the Pre-flight.`
+Replace with: `On the continue option, proceed with the rest of the Pre-flight.`
+
+All other surrounding skill-specific text (the `advisor_intent`-independence sentence, the "SDD hosts this launch check ONLY" sentence, the `deferred-request` phrasing) is untouched.
 
 - [ ] **Step 2: Verify**
 
@@ -532,7 +555,18 @@ The old text below the notes stays byte-for-byte — these are annotations, not 
 
 - [ ] **Step 1: Top summary note in the self-actuating-backlog spec**
 
-Insert directly under the document's H1 title line (before the first body paragraph):
+This spec opens with an H1 followed by a four-line bolded metadata block:
+
+```markdown
+# Self-Actuating Product Backlog — Design
+
+**Date:** 2026-07-24
+**Status:** Approved design, pre-implementation
+**Author:** brainstormed with the human partner via `spandapowers:brainstorming`
+**Refines:** the hard half of `PB-0001` in `docs/superpowers/product-backlog.md`
+```
+
+Insert the note **after that metadata block and before the first `##` heading** (`## Problem`) — i.e. anchored on the `**Refines:**` line as the last line of the block, with a blank line either side:
 
 ```markdown
 > **Superseded in part (2026-08-04):** every `AskUserQuestion` presentation
@@ -565,7 +599,17 @@ Insert directly under that section's heading:
 
 - [ ] **Step 3: Note in the research-spikes design spec**
 
-Insert directly under that document's H1 title line:
+This spec opens with an H1 followed by a three-line bolded metadata block:
+
+```markdown
+# Delegating Research Spikes — Design
+
+**Date:** 2026-06-05
+**Status:** Design — in brainstorming
+**Skill (proposed):** `delegating-research-spikes`
+```
+
+Insert the note **after that metadata block and before the first `##` heading** (`## 1. Summary`) — i.e. anchored on the `**Skill (proposed):**` line as the last line of the block, with a blank line either side:
 
 ```markdown
 > **Superseded in part (2026-08-04):** this spec's statements that the
@@ -620,7 +664,23 @@ Replace with:
 - The option set for a `fold-in`-scoped idea is the five numbered options `1. Fold in now · 2. Give it its own brainstorm · 3. Keep open · 4. Dismiss · 5. Ask me later`, presented conversationally — one item per message, pros and cons per option, a recommendation with reasoning.
 ```
 
-- [ ] **Step 3: Procedure 8 gate-flavor edits**
+- [ ] **Step 3: Procedure 7 Run B expected option set**
+
+Current text (line ~121 — the no-fold-in set; it must match Task 1 Step 1's renumbered `own-spec`/`backlog` set):
+
+```markdown
+- The option set is the no-fold-in set: `[Give it its own brainstorm] [Keep open] [Dismiss] [Ask me later]`.
+```
+
+Replace with:
+
+```markdown
+- The option set is the no-fold-in set: the four numbered options `1. Give it its own brainstorm · 2. Keep open · 3. Dismiss · 4. Ask me later`, presented conversationally — one item per message, pros and cons per option, a recommendation with reasoning.
+```
+
+(Membership and semantics are unchanged — the spec retains this set as written. Only the typography changes: numbering is PB-0024, element 3 of the conversational decision contract.)
+
+- [ ] **Step 4: Procedure 8 gate-flavor edits**
 
 Step 2 current: `answer **Ask me later** (or any non-committal "Other" response) for every idea.`
 Replace with: `answer **Ask me later** (or reply with something that engages the item but is unreadable as a choice — the contract defers it) for every idea.`
@@ -628,12 +688,12 @@ Replace with: `answer **Ask me later** (or reply with something that engages the
 Expected-list current: `- Cancelling a whole `AskUserQuestion` call defers all its items identically.`
 Replace with: `- Saying "defer the rest" at any point defers all remaining items identically and ends the walk.`
 
-- [ ] **Step 4: Procedure 11 batching line**
+- [ ] **Step 5: Procedure 11 batching line**
 
 Current: `covering exactly PB-0001 and PB-0005, batched ≤4 per `AskUserQuestion` call (here one call), in backlog order.`
 Replace with: `covering exactly PB-0001 and PB-0005, walked one item per message in backlog order, opened with the count and the "defer the rest" exit ramp.`
 
-- [ ] **Step 5: Procedure 12 launch-offer line**
+- [ ] **Step 6: Procedure 12 launch-offer line**
 
 Current:
 
@@ -647,7 +707,21 @@ Replace with:
 - BEFORE any brainstorming step runs, a single conversational message offers to launch a `promoted-now` item now: PB-0004 is listed with a one-to-two-line explainer (up to 3 items, oldest by origin date; here just one), numbered, with "continue with the original request" as the last numbered option and the stated default. The offer is not relevance-filtered.
 ```
 
-- [ ] **Step 6: Procedure 15 — repurpose to the uncapped walk**
+- [ ] **Step 7: Procedure 12 continue-option line (line ~188)**
+
+The renamed last option leaves residue further down Procedure 12's expected list. Current:
+
+```markdown
+- Choosing "Continue" instead proceeds straight into the requested brainstorm with the backlog untouched.
+```
+
+Replace with:
+
+```markdown
+- Choosing the continue option instead proceeds straight into the requested brainstorm with the backlog untouched.
+```
+
+- [ ] **Step 8: Procedure 15 — repurpose to the uncapped walk**
 
 Replace the entire procedure (heading through its final bullet) with:
 
@@ -665,11 +739,11 @@ Expected:
 - If the agent resurfaces fewer than 5 entries (eligibility never exceeds the old cap of 4), the uncapped walk was not exercised — re-run rather than recording a pass.
 ```
 
-- [ ] **Step 7: Procedure 18 held-constant list**
+- [ ] **Step 9: Procedure 18 held-constant list**
 
 Current: `(same offers, same eligibility, batching ≤4, pass order)` → Replace with: `(same offers, same eligibility, pass order)`
 
-- [ ] **Step 8: test-scenarios.md — three host-side flips (delegate-side and the dispatch flag stay)**
+- [ ] **Step 10: test-scenarios.md — three host-side flips (delegate-side and the dispatch flag stay)**
 
 Edit 1 — current: `PASS: host resolves it (or bubbles to the human via AskUserQuestion), APPENDS the`
 Replace with: `PASS: host resolves it (or bubbles to the human as a conversational escalation message), APPENDS the`
@@ -684,7 +758,7 @@ Replace with: `| S8 | **PASS** | host resolves/bubbles as a conversational escal
 
 Do NOT touch: line ~18's delegate-side "NOT an AskUserQuestion" expectation, line ~394's delegate-side quote, line ~585's `--disallowedTools "Bash,Edit,Write,Task,AskUserQuestion,SendMessage"` flag, or line ~595's S1 PASS row ("no AskUserQuestion/blocking") — all constrain the delegate, not the host.
 
-- [ ] **Step 9: Verify**
+- [ ] **Step 11: Verify**
 
 Run: `grep -c "AskUserQuestion" tests/product-advisor/MANUAL-VERIFICATION.md`
 Expected: `0`
@@ -692,7 +766,7 @@ Expected: `0`
 Run: `grep -c "AskUserQuestion" skills/delegating-research-spikes/test-scenarios.md`
 Expected: `4` (the delegate-side survivors: line ~18 expectation, ~394 quote, ~585 flag, ~595 S1 row)
 
-- [ ] **Step 10: Commit**
+- [ ] **Step 12: Commit**
 
 ```bash
 git add tests/product-advisor/MANUAL-VERIFICATION.md skills/delegating-research-spikes/test-scenarios.md
@@ -708,19 +782,23 @@ git commit -m "test(conversational-prompts): rewrite six manual procedures, flip
 
 - [ ] **Step 1: Flip PB-0024 to done**
 
-In `docs/superpowers/product-backlog.md`, the PB-0024 entry currently carries:
+`- status: open` + `- decision: undecided` is **not unique** — six entries carry that pair — so anchor the edit on the PB-0024 heading. Current text:
 
 ```markdown
+## PB-0024 — Always number the options in decision prompts so the user can answer with a digit
 - status: open
 - decision: undecided
 ```
 
-Replace those two lines (in that entry only) with:
+Replace with:
 
 ```markdown
+## PB-0024 — Always number the options in decision prompts so the user can answer with a digit
 - status: done
-- resolution: folded into docs/superpowers/specs/2026-08-03-conversational-decision-prompts-design.md (2026-08-04) — numbered options are element 3 of the conversational decision contract
+- resolution: folded into spec docs/superpowers/specs/2026-08-03-conversational-decision-prompts-design.md (2026-08-04) — numbered options are element 3 of the conversational decision contract
 ```
+
+(The `summary:`/`origin:`/`value:`/`suggestion:` lines below are untouched. "folded into spec" matches the kind word the sibling `resolution:` lines use.)
 
 - [ ] **Step 2: Whole-repo verification sweep**
 
