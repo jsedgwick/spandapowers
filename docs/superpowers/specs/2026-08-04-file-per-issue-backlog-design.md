@@ -27,10 +27,13 @@ same shape), and two runs or worktrees writing the backlog conflict on one file.
 
 ## Decisions fixed during the brainstorm — do not relitigate
 
-1. **Migration is offer-once.** Detect an old-format monolith, ask before
-   splitting, migrate in a single commit on yes, record the decline and keep a
-   dual-format read shim on no. Auto-migration without asking and
-   new-repos-only were both considered and rejected.
+1. **No migration machinery — the format is greenfield.** (Supersedes the
+   offer-once decision made earlier in the brainstorm: at the spec gate James
+   declared the backlog format greenfield and had every known monolith
+   hand-migrated the same day — all five repos, 2026-08-04.) There is no
+   in-product migration path, no offer, no decline stamp, and no dual-format
+   shim: readers read the directory and nothing else. An old-format
+   `product-backlog.md` no longer exists anywhere and is never looked for.
 2. **No index file.** Frontmatter + grep replaces any `doc-index.md`-style
    companion file. The directory is the index. A thin index was rejected because
    it reintroduces the single contended file and can drift.
@@ -80,12 +83,13 @@ summary: "Nothing in the repo records what actually shipped, so a designed idea 
 ---
 ```
 
-That is this repo's live PB-0023 as it derives today, in full: the monolith
-entry carries no `- observed:` and no `- resolution:` field line, and
-absent-stays-absent (## Migration) means neither key is materialized. When an
-`observed:` line *is* present it migrates verbatim as an unquoted scalar of the
-monolith's shape — `observed: 3 · last 2026-08-01`. When a `resolution:` line is
-present it migrates as a double-quoted scalar — `resolution: "promoted → spec at
+That is this repo's live PB-0023 as it derived at migration time: the monolith
+entry carried no `- observed:` and no `- resolution:` field line, and
+absent-stays-absent (§ "Migration, already performed") meant neither key was
+materialized. Where an `observed:` line was present it migrated verbatim as an
+unquoted scalar of the monolith's shape — `observed: 3 · last 2026-08-01`.
+Where a `resolution:` line was present it migrated as a double-quoted scalar —
+`resolution: "promoted → spec at
 docs/superpowers/specs/2026-08-04-delivery-recording-design.md (2026-08-04)"`.
 
 **Required keys:** `id`, `status`, `origin`, `summary`. An entry missing any of
@@ -93,9 +97,10 @@ these is malformed and takes the ## Error handling path. **Optional keys:**
 `decision`, `observed`, `resolution` — absence is normal and is never warned
 about, matching `skills/backlog/SKILL.md`'s "No warning — absence is normal".
 
-The **never-defaulted** rule binds **migration and readers only**: migration
-never materializes an absent field line (## Migration), and no reader ever
-writes a default back into the file it read. It does **not** bind entry
+The **never-defaulted** rule bound the 2026-08-04 migration and binds
+**readers**: the migration never materialized an absent field line
+(§ "Migration, already performed"), and no reader ever writes a default back
+into the file it read. It does **not** bind entry
 creation — `skills/product-advisor/SKILL.md` step 5 writes both
 `observed: 1 · last {current_date}` and `decision: undecided` into every
 **new** entry, and that create-time write carries over to this layout
@@ -111,8 +116,8 @@ a transition sets it.
 
 A missing `observed:` reads as `1 · last <origin date>`, exactly as
 `skills/backlog/SKILL.md` already specifies; creation writes the field and the
-advisor's re-observation increment updates it, and migration carries any
-existing `observed:` line across verbatim.
+advisor's re-observation increment updates it; the migration carried existing
+`observed:` lines across verbatim.
 
 **Quoting:** free-text values (`summary`, `resolution`) are double-quoted
 single-line YAML scalars with any internal `\` and `"` escaped — `\` first,
@@ -142,8 +147,8 @@ follows under three headings:
 
 `## Value` and `## Suggestion` are **always emitted**, even when the prose is
 empty. `## Notes` is emitted **only when there is note content** — 23 of this
-repo's 27 entries have none, and an empty heading on every one of them is noise
-that also makes the migration diff harder to read.
+repo's 27 pre-split entries had none, and an empty heading on every one of
+them is noise.
 
 **Lifecycle rules carry over unchanged:** entries are never deleted; closed
 (`done` / `wontfix`) entries stay in place as files with their `resolution:` set.
@@ -195,19 +200,16 @@ There is no index file. Readers use the directory:
   A frontmatter-only pre-filter to cut the fan-out is explicitly left to the
   plan stage, to be added only if measurement warrants it.
 - **Single-entry lookup** (`/backlog PB-0023`): glob `PB-0023-*.md`, read it.
-- **Absent or empty directory, resolved three ways.** No `backlog/` directory
-  (or one holding no `PB-*.md` files) **and no monolith** = empty backlog.
-  Monolith present **without** a `migration-declined:` stamp = the migration
-  trigger fires. Monolith present **with** the stamp — or any non-interactive
-  run — = the dual-format shim reads the monolith. Nothing scaffolds the
-  directory; the first append (advisor persist step, or a `/backlog`-applied
-  write) creates it.
+- **Absent or empty directory** (no `backlog/`, or one holding no `PB-*.md`
+  files) = empty backlog. Nothing scaffolds the directory; the first append
+  (advisor persist step, or a `/backlog`-applied write) creates it. No reader
+  looks for a monolith — the old format is extinct (§ "Migration, already
+  performed").
 
 ## Writes
 
 - **Minting:** next ID = max `PB-NNNN` across all filenames in the directory
-  (all statuses counted) + 1, zero-padded to four digits. Under the declined-
-  monolith shim, minting parses the monolith for the max ID as today.
+  (all statuses counted) + 1, zero-padded to four digits.
 - **Transitions:** every status flip, decision stamp, or resolution line edits
   exactly one file. The shared decision-outcome table in
   `2026-07-24-self-actuating-backlog-design.md` § "The decision question sets"
@@ -225,93 +227,34 @@ There is no index file. Readers use the directory:
   it: grep the old ID across `docs/` and update any `Promoted-from:` or
   `resolution:` reference to it in the same commit.
 
-## Migration
+## Migration, already performed
 
-**One owner.** The offer-and-split procedure below is written down in exactly
-one place: a new "Migration from the monolith" section of
-`skills/backlog/SKILL.md`. **Detection**, by contrast, sits at every skill that
-performs a backlog read of its own — and that includes
-`skills/backlog/SKILL.md` itself, the repo's primary backlog reader (open
-listings, single-entry lookup, query / surface matching, transitions). It runs
-the same three-condition detection at its own read paths; it simply needs no
-delegation line, because the procedure it falls into is local — the very
-section it owns. The other readers —
-`skills/brainstorming/SKILL.md`, `skills/writing-plans/SKILL.md` and
-`skills/subagent-driven-development/SKILL.md` at their launch checks, and
-`skills/product-advisor/SKILL.md` — carry **only** the three-condition
-detection line and delegate to that section for the offer wording, the split,
-the commit, and the decline stamp. Detection is duplicated because every
-reading entry point needs it; the procedure is not, because a restated
-procedure is a procedure that drifts. The command wrappers
-`commands/backlog.md` and `commands/product-advisor.md` carry neither
-detection nor delegation: each says outright that the skill handles everything
-("this command just invokes it"), so the detection reached through
-`commands/backlog.md` is `skills/backlog/SKILL.md`'s own, and the detection
-reached through `commands/product-advisor.md` is
-`skills/product-advisor/SKILL.md`'s.
+There is **no in-product migration path**. The format went greenfield by
+decision at this spec's review gate: every known old-format monolith — five
+repos: this one, SteadyShip2, listentothese2, spotify_history_tools,
+albumbrainz — was hand-migrated on 2026-08-04, in one commit per repo
+(`docs(backlog): split product backlog into one file per entry`), staged as
+exactly the new `docs/superpowers/backlog/` directory plus the deleted
+monolith. Prose was preserved verbatim; frontmatter was derived from the
+monolith's field lines with **absent-stays-absent** (no field defaulted into a
+file), `id` being the one exemption — the monolith carried the ID only in its
+`## PB-NNNN — <title>` heading, from which both the `id:` key and the filename
+prefix were derived. Every written file was verified per-entry and per-field
+against the parsed monolith before the monolith was deleted.
 
-**Trigger:** any backlog-touching read that finds all three of —
-`docs/superpowers/product-backlog.md` present in the old monolith format,
-`docs/superpowers/backlog/` absent or containing no `PB-*.md` files, and no
-`migration-declined:` line in the monolith's header region (pinned under **No**
-below). A later explicit user request bypasses the stamp check.
+Migration irregularities were preserved losslessly rather than normalized
+away: nonstandard `status:`/`decision:` values kept verbatim; duplicate
+`decision:` lines kept (first as current, prior ones as `## Notes` "Prior
+decision" lines); unpadded IDs zero-padded; ID-less entries (albumbrainz's
+pre-PB format) minted IDs in file order; extra fields some repos carry
+(`scope-hint`, `confidence`, `scope`, `severity`) carried into frontmatter
+as-is — readers ignore keys they do not know.
 
-**Offer, once:** "This repo's product backlog is a single file; split it into one
-file per entry?" Then:
-
-- **Yes:** split mechanically. Prose is preserved verbatim; frontmatter is
-  derived from the existing field lines — **a field line that is absent stays
-  absent**, never materialized to a default. Concretely, 8 of this repo's 27
-  live entries carry no `- decision:` line, and each migrates with **no
-  `decision:` frontmatter key**, preserving the existing rule that a missing
-  `decision:` reads as `undecided` rather than writing `undecided` into the
-  file. **`id` is the one exemption**, because the monolith carries no `- id:`
-  field line at all: both the `id:` frontmatter key and the filename's
-  `PB-NNNN` prefix are derived from the entry's `## PB-NNNN — <title>` heading,
-  the monolith's only ID carrier — so absent-stays-absent would otherwise
-  migrate all 27 entries without their required `id:` key and ## Error handling
-  would skip every one of them as malformed.
-  Slugs are minted from summaries; the monolith is deleted in the same
-  single commit (git history retains it). The
-  commit stages exactly `docs/superpowers/backlog/` and the deleted
-  `docs/superpowers/product-backlog.md` — never `git add -A` — with the message
-  `docs(backlog): split product backlog into one file per entry`. A failed
-  commit is non-fatal: report it and continue, since the files are written. The
-  run then proceeds against the new layout.
-- **No:** stamp the decline and never re-offer (a later explicit user request
-  can still trigger the split). The monolith has no field block to stamp today —
-  its header is an H1 plus two prose lines — so the stamp is a **new line,
-  `- migration-declined: <date>`, inserted immediately after that header prose
-  and before the first `## PB-` heading**. Detection is a bounded read of that
-  pre-first-`## PB-` region only, so entry-body prose can never false-positive;
-  the monolith parser otherwise ignores the line. **The decline stamps and
-  commits in its own commit**, staging exactly
-  `docs/superpowers/product-backlog.md` with the message
-  `docs(backlog): record declined monolith split`; a failed commit is
-  non-fatal, reported and continued past. That commit is owned by the migration
-  procedure itself and is independent of the parent skills' advisor-driven
-  "backlog is dirty" commit condition — otherwise a pure `/backlog` browse,
-  which commits nothing, would leave the stamp uncommitted and the offer would
-  re-fire on the next run. The run proceeds against the old format.
-- **Non-interactive runs (`claude -p`, cron) never see the offer** — proceed
-  against the monolith via the dual-format shim, note the skip in one line, and
-  do NOT record a decline; the offer is still owed to the next interactive run.
-
-**Dual-format shim:** every reader carries one line of detection — "if the
-monolith exists and `backlog/` holds no `PB-*.md` files, read the monolith" —
-which is the whole
-ongoing tax of a declined migration. Writers under the shim write the monolith
-format.
-
-**Conflicted state:** if both the monolith and a non-empty `backlog/` directory
-exist (e.g. a merge artifact), the directory wins **for reads**. **Minting is
-the exception:** while the leftover monolith is present, next ID = max
-`PB-NNNN` over the **union** of the directory's filenames and the monolith's
-`## PB-NNNN` headings, + 1. Without the union, a branch that appended entries to
-the monolith before the migration landed has its IDs silently reused by the next
-mint. The run emits a one-line warning naming the leftover monolith **and the ID
-range at risk** — the IDs present in the monolith but absent from the directory
-— so the user can delete, re-merge, or hand-migrate it.
+Consequences for the skills this spec touches: **no reader, writer, or skill
+looks for `product-backlog.md`, ever.** No offer, no decline stamp, no
+dual-format shim, no conflicted-state rule, no migration section in
+`skills/backlog/SKILL.md`. Stale citations of the old path in historical specs
+and plans are accepted (PB-0031, wontfix).
 
 ## Doc-index interaction
 
@@ -365,10 +308,7 @@ wrong.
   **no writes** ("Does not edit code, the artifact, or the backlog"), so
   neither the input change nor the staging-path change applies to it.
 - `skills/backlog/SKILL.md` — listings, lookup, transitions, reconcile
-  exclusion; the collapse step in § "Inbound reference count"; the
-  three-condition migration detection at each of its own read paths; and a
-  **new** "Migration from the monolith" section that owns the offer, split,
-  commit and decline-stamp procedure outright.
+  exclusion; and the collapse step in § "Inbound reference count".
 - `commands/backlog.md` — **no change expected.** Verified storage-agnostic: 33
   lines carrying no backlog path and no entry-format reference, describing the
   `browse` argument forms only and stating outright that "the skill handles
@@ -388,15 +328,7 @@ wrong.
   committing the advisor's append. So: the `backlog_path` input (now a
   directory); the `git add` staging path for that advisor append; and the
   launch-check wording.
-- **Migration detection** — one more change kind for the four delegating
-  carriers (`brainstorming`, `writing-plans`, `subagent-driven-development` at
-  their launch checks, and `product-advisor`): the three-condition detection
-  line plus a delegation to `skills/backlog/SKILL.md` § "Migration from the
-  monolith". Who detects, who delegates, and why the command wrappers carry
-  neither is stated once, authoritatively, in ## Migration > "One owner" — this
-  bullet adds no rule of its own.
-- `tests/backlog/` — fixtures move to the new layout; add one fixture for the
-  migration offer and one for the declined-monolith shim.
+- `tests/backlog/` — fixtures move to the new layout.
 - `tests/product-advisor/` — fixtures plus `MANUAL-VERIFICATION.md`.
 - `docs/superpowers/specs/2026-07-27-backlog-browsing-and-doc-index-design.md` —
   five amendments, not two. Its "exactly three exclusions" invariant becomes
@@ -432,8 +364,8 @@ wrong.
   change.
 
 Historical specs and plans that mention the old path are records, not code, and
-are not edited. This repo's own 27-entry backlog migrates through the same offer
-path once the skills land — the first live test of the migration.
+are not edited. This repo's own backlog was hand-migrated on 2026-08-04 along
+with the other four repos (§ "Migration, already performed").
 
 ## Error handling
 
@@ -456,9 +388,7 @@ A malformed directory never aborts a run. Each case skips and warns:
 
 ## Testing
 
-- Fixture tests: new-layout listing, lookup, transition, and minting cases;
-  migration-offer fixture (monolith present, directory absent); declined-shim
-  fixture (stamped monolith read correctly, minting still works).
+- Fixture tests: new-layout listing, lookup, transition, and minting cases.
 - Inbound-count fixture for the backlog-directory collapse: N entry files under
   `docs/superpowers/backlog/` (N ≥ 2) each citing the same spec must yield an
   inbound reference count of **1**, not N — the assertion that
@@ -483,30 +413,11 @@ A malformed directory never aborts a run. Each case skips and warns:
   - **`id:` disagreeing with the filename** — assert the filename is
     authoritative for lookup and listings, that the entry is still read rather
     than skipped, and that a warning is emitted.
-- Live check: this repo's own migration, in two parts. Both parts are
-  **per-entry and per-field**, never a concatenated-stream diff. A stream diff
-  cannot pass on this repo's real data: `- note:` sits at three different
-  positions across the live entries (before the summary in PB-0023 and PB-0024,
-  after the resolution in PB-0025, after the suggestion in PB-0010), while entry
-  files always emit Value → Suggestion → Notes, so the streams differ by field
-  *order* even when every value migrated correctly.
-  - **Prose:** for each monolith entry, extract the `- value: `,
-    `- suggestion: ` and `- note: ` field values, and diff each against the
-    matching entry file's `## Value`, `## Suggestion` and `## Notes` body
-    respectively — three independent comparisons per entry, matched by field,
-    not by position. Normalization on both sides: drop blank lines and trim
-    trailing whitespace.
-  - **Fields:** diff each entry's derived frontmatter fields — `id`, `status`,
-    `decision`, `observed`, `origin`, `summary`, `resolution` — against the
-    monolith's corresponding field lines, with `id` the exception: the monolith
-    has no `- id:` field line, so `id` is compared against the `PB-NNNN` of the
-    entry's `## PB-NNNN — <title>` heading, and against the filename prefix
-    derived from it. Then a third check: each entry file's
-    `# PB-NNNN — <title>` H1 diffed against the text of the monolith's
-    corresponding `## PB-NNNN — <title>` heading.
-  - In every comparison, **an absent field on one side must compare equal to an
-    absent field on the other** — the 8 entries with no `- decision:` line must
-    pass, not be defaulted, and not be flagged.
+- The migration verification already ran: the 2026-08-04 hand-migration
+  (§ "Migration, already performed") verified every written file per-entry and
+  per-field against the parsed monolith — field values and body prose present
+  and intact, absent fields staying absent — before any monolith was deleted.
+  No migration test surface remains to build.
 
 ## Non-goals
 
@@ -516,4 +427,5 @@ A malformed directory never aborts a run. Each case skips and warns:
 - No renaming of entries after mint, even when summaries change — except a
   duplicate-ID collision from concurrent minting, where the `PB-NNNN` prefix
   changes and the slug does not.
-- No auto-migration without the one-time offer.
+- No migration machinery of any kind — the old format is extinct
+  (§ "Migration, already performed").

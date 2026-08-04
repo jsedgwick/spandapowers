@@ -11,9 +11,12 @@ opening and scanning the monolith.
 
 ## Locked-in design decisions
 
-1. Migration is **offer-once**: detect monolith + absent `backlog/` dir, ask,
-   split in one commit on yes; stamp `migration-declined: <date>` and keep a
-   dual-format read shim on no. (Auto-migrate and new-repos-only rejected.)
+1. **No migration machinery** — superseded at the spec gate: James declared
+   the format greenfield ("just manually migrate all my projects yourself and
+   we'll be done with old format"), and all five known monoliths were
+   hand-migrated on 2026-08-04. The earlier offer-once decision (detect, ask,
+   stamp declines, dual-format shim) is void; no reader looks for
+   `product-backlog.md`.
 2. **No index file** — frontmatter + grep; the directory is the index. (Thin
    index rejected: reintroduces the contended shared file and can drift.)
 3. Filenames are `PB-NNNN-<slug>.md`; slug kebab-case, 2–6 words from the

@@ -228,7 +228,8 @@ Status: open | done | wontfix. Do not delete entries — set status instead.
 - suggestion: Consider extending the conversational decision format from the sweep to both advisory gates, and deleting the four-item cap along with it — the cap has no justification once the widget is gone, and its removal is the substantive win rather than the presentation change. The countervailing cost is real and should be designed against rather than waved away: four items conversationally is four round-trips in the middle of a run the user is trying to finish, where the widget's one-shot batching is deliberate anti-derailment. Worth exploring a middle form — a single prose block presenting all eligible items with their explainers, pros and cons, then one free-text reply resolving several at once — which keeps comprehension high without paying a round-trip per item. Whatever the shape, the fold-in option deserves special handling at the gates specifically, since it is the only outcome that edits the artifact mid-run and therefore the only one where a hasty yes is expensive; the case for *not* tackling something immediately should be stated as carefully as the case for doing it. Sequencing: after the sweep-side change lands and there is real evidence of how the prose format reads, and deliberately not while `brainstorming` and `writing-plans` are being edited by the in-flight backlog-browsing plan at its Tasks 11 and 12 — concurrent edits to those two files are how a whole-section clobber already happened once on this branch.
 
 ## PB-0029 — The migration offer is a two-door gate with no "not now" and no discoverable way back
-- status: open
+- status: wontfix
+- resolution: mooted at the 2026-08-04 spec gate — James declared the format greenfield and had all five repos hand-migrated the same day, so the in-product migration offer this entry critiques was removed from the design entirely
 - decision: undecided
 - observed: 1 · last 2026-08-04
 - summary: The migration offer is a two-door gate with no "not now" and no discoverable way back
@@ -246,7 +247,8 @@ Status: open | done | wontfix. Do not delete entries — set status instead.
 - suggestion: Consider whether `/backlog PB-NNNN` should render a timeline alongside the entry — first filed, decision flips with dates, gates that touched it — derived from that file's git log rather than from prose the sweep has to remember to write. It is a read-only feature with no new storage, and it makes the `## Notes` section less load-bearing: notes can stay short because the audit trail lives in history. It also composes with the sweep, which could show "kept open at 4 gates since 2026-07-24" as decision context instead of the user reconstructing it. Probably its own brainstorm rather than something to bolt onto a storage-layout spec.
 
 ## PB-0031 — Deleting the monolith breaks every citation pointing at it
-- status: open
+- status: wontfix
+- resolution: mooted at the 2026-08-04 spec gate — the greenfield pivot deleted all five monoliths by hand-migration with no signpost machinery; stale citations to the old path are accepted, the migration commits carry the pointer
 - decision: undecided
 - observed: 1 · last 2026-08-04
 - summary: Deleting the monolith breaks every citation pointing at it
