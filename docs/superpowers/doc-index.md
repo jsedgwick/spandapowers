@@ -6,3 +6,4 @@ Status is one of `live`, `done`, or `superseded-by <path>`.
 | path | status | keywords | hook | checked |
 |---|---|---|---|---|
 | docs/ideas/pb-0023-delivery-recording.md | live | delivery recording, checkbox ticking, finishing, doc index, PB-0023, handoff | Mid-brainstorm handoff for PB-0023 — resume point, evidence, open questions | |
+| docs/superpowers/specs/2026-08-04-file-per-issue-backlog-design.md | live | product backlog, file per issue, split, migration, frontmatter, grep, slug | Backlog storage redesign — one PB-NNNN-slug.md per entry, no index, offer-once migration | |
