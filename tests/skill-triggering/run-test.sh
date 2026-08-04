@@ -7,6 +7,20 @@
 
 set -e
 
+# GNU `timeout` does not exist on stock macOS. Fall back to coreutils'
+# gtimeout, then to perl (ships with the OS): alarm(2) survives exec, so the
+# child is killed by SIGALRM when the budget expires.
+run_with_timeout() {
+    local secs="$1"; shift
+    if command -v timeout >/dev/null 2>&1; then
+        timeout "$secs" "$@"
+    elif command -v gtimeout >/dev/null 2>&1; then
+        gtimeout "$secs" "$@"
+    else
+        perl -e 'alarm shift @ARGV; exec @ARGV or die "exec failed: $!\n"' "$secs" "$@"
+    fi
+}
+
 SKILL_NAME="$1"
 PROMPT_FILE="$2"
 MAX_TURNS="${3:-3}"
@@ -53,13 +67,22 @@ cd "${WORK_DIR:-$OUTPUT_DIR}"
 
 echo "Plugin dir: $PLUGIN_DIR"
 echo "Running claude -p with naive prompt..."
-timeout 300 claude -p "$PROMPT" \
+run_with_timeout 300 claude -p "$PROMPT" \
     --plugin-dir "$PLUGIN_DIR" \
     --dangerously-skip-permissions \
     --max-turns "$MAX_TURNS" \
     --verbose \
     --output-format stream-json \
     > "$LOG_FILE" 2>&1 || true
+
+# A log with no stream-json at all means the session never ran (missing
+# binary, bad flag, broken environment). That is a harness error, not a
+# trigger verdict — exit 2 so it can never be read as a real FAIL.
+if ! grep -q '"type":' "$LOG_FILE"; then
+    echo "HARNESS ERROR: session produced no stream-json — see $LOG_FILE" >&2
+    cat "$LOG_FILE" >&2
+    exit 2
+fi
 
 echo ""
 echo "=== Results ==="
