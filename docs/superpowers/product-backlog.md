@@ -123,8 +123,8 @@ Status: open | done | wontfix. Do not delete entries — set status instead.
 - suggestion: A one-time, once-ever notice on the first run after a version bump that changed shipped defaults — naming what changed, showing what it resolved to for them, and pointing at `/spandapowers-config scaffold` as the one-command way to pin the old behavior. Keep it strictly once (a marker in or beside the user layer), and silent for anyone whose config already covers the changed rows, since they made a deliberate choice. The general shape is worth more than this release: any future change to shipped defaults has the same problem, and a "your defaults moved" channel is what makes shipped-layer changes safe to make at all — without it, every future default change is a silent spend change, which quietly freezes the shipped defaults in place.
 
 ## PB-0024 — Always number the options in decision prompts so the user can answer with a digit
-- status: open
-- decision: undecided
+- status: done
+- resolution: folded into spec docs/superpowers/specs/2026-08-03-conversational-decision-prompts-design.md (2026-08-04) — numbered options are element 3 of the conversational decision contract
 - summary: Always number the options in decision prompts so the user can answer with a digit
 - origin: standalone · 2026-08-03 · manual
 - value: With decision prompts moving from AskUserQuestion widgets to chat prose (2026-08-03 conversational-decision-prompts brainstorm), the user answers by typing rather than clicking. Unnumbered options force them to retype or paraphrase an option label, which is slower and ambiguity-prone — a paraphrase the agent misreads becomes a wrong backlog transition or, worst case, an unwanted fold-in edit. James asked for this directly mid-brainstorm ("always number options") after answering "option 1" to an unnumbered-by-label list.
