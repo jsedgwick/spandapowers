@@ -96,22 +96,87 @@ These transitions are **parent-owned at the spec/plan gates** (the parent owns t
 
 ## Decision question sets
 
-At a spec/plan gate, the parent drives one `AskUserQuestion` decision per
-eligible item. Option set by `scope-hint`:
+At a spec/plan gate, the parent drives one conversational decision per
+eligible item, per the contract below. Option set by `scope-hint`:
 
-- `fold-in`-scoped: `[Fold in now] [Give it its own brainstorm] [Keep open] [Dismiss]`
-  (defer = the per-question "Other"/`later` response; the question text signposts it).
-- `own-spec`/`backlog`-scoped: `[Give it its own brainstorm] [Keep open] [Dismiss] [Ask me later]`.
+- `fold-in`-scoped, five numbered options: `1.` Fold in now · `2.` Give it
+  its own brainstorm · `3.` Keep open · `4.` Dismiss · `5.` Ask me later.
+- `own-spec`/`backlog`-scoped, four numbered options: `1.` Give it its own
+  brainstorm · `2.` Keep open · `3.` Dismiss · `4.` Ask me later.
+
+**The conversational decision contract** (verbatim copy; canonical source:
+`docs/superpowers/specs/2026-08-03-conversational-decision-prompts-design.md`
+§ The contract — keep every copy of this block identical):
+
+Decisions are chat prose, one item per message — never a picker widget. Each
+decision message contains, in order:
+
+1. **Explainer** — what the item is, in enough prose to decide from cold (a
+   backlog item: its `value` case in brief and its `suggestion`; an
+   escalation: the evidence and the relevant positions or constraints). Never
+   just the summary line.
+2. **What changed since filing** (resurfaced items only) — age, derived from
+   the entry's `origin:` date plus any later observation dates it carries,
+   and anything in the current artifact that bears on it. No resurface count
+   — none is persisted.
+3. **Numbered options** — every choice numbered `1.`, `2.`, …; a bare digit
+   is a complete answer; numbering restarts at 1 in each message. Each option
+   carries its pro AND its con — the trade-off stays visible, not
+   pre-resolved.
+4. **Deferral as a numbered option** — where deferral is a legitimate
+   outcome it is an option in its own right with a stated rationale, never
+   the residual. The `fold-in` set is five options: `1.` fold in now, `2.`
+   give it its own brainstorm, `3.` keep open, `4.` dismiss, `5.` ask me
+   later.
+5. **Recommendation with reasoning** — the reasoning is mandatory; a bare
+   "I recommend 2" is non-compliant.
+6. **Fold-in caution** — whenever a fold-in is on the table, flag that
+   fold-in is the only outcome that edits the artifact mid-run, so a hasty
+   yes is the expensive mistake.
+
+At a spec/plan gate, mention-bucket items (resurfaced
+`kept-open`/`promoted`/`promoted-now`) get one non-decision line — naturally
+in the walk opener, or as a standalone message when the prompt bucket is
+empty — and never a walk slot. (The standalone sweep's pass-2 revisit is the
+deliberate exception: there these same statuses are re-prompted as ordinary
+walk items.)
+
+Answer semantics: a bare digit or clear paraphrase selects. On an item walk,
+a reply that engages the item but is non-committal or unreadable as a choice
+= defer — the item's existing `decision:` value is untouched; say so in one
+line, state-neutrally ("ambiguous — leaving PB-NNNN's decision unchanged"),
+and move on. On a blocking question (a clarifying question, a spike
+escalation), re-ask — never silently defer. At a promoted-now launch offer,
+a reply aimed at the offer but unreadable as a pick resolves to the offer's
+stated default ("continue with the original request"). "Defer the rest" /
+"skip the rest" defers all remaining items and ends the walk (at the
+standalone sweep: the current pass only — the pass-2 revisit offer is still
+made; escalation batches have no exit ramp). A reply that is not an answer
+at all — a new request or a question aimed at the agent — takes precedence
+over both defer and any stated default: handle it, then offer to resume;
+unreached items keep their existing `decision:` value.
+
+Walk mechanics: walks are uncapped — all eligible items, oldest-first at
+gates (origin-date order, `confidence` high → med → low as the same-date
+tiebreak), backlog order at the sweep. Open with the count and the exit ramp
+("6 items eligible — say 'defer the rest' at any point"), restated roughly
+every 3 items. Apply each answer immediately — the status/decision
+transition and any fold-in edit land before the next item is presented; the
+backlog commit still happens once, after the walk. If a fold-in edit
+conflicts or cannot be applied, report it and leave the item `open` with its
+existing `decision:` value untouched (writing no `decision:` line onto a
+legacy entry that has none) — status must never claim an edit that didn't
+land.
 
 Choice → effect (authoritative table: spec § "The decision question sets"):
 `Fold in now` → `status: done` + apply fold-in edit; `Own brainstorm` → ask
 "now/later" → `promoted-now`/`promoted`; `Keep open` → `kept-open` (mute, goes
 quiet); `Dismiss` → `wontfix` + reason; **`Ask me later`/defer → no-op on the
 item's existing `decision:`** (gate items stay `undecided` and re-fire; sweep
-revisit items keep their value). Any "Other"/non-committal answer = defer;
-cancelling a whole `AskUserQuestion` call defers all its items. Cap: ≤4 items
-per call; at a gate, if >4 eligible, prompt the 4 highest-confidence and leave
-the rest `undecided`.
+revisit items keep their value). A reply that engages the item but is
+non-committal or unreadable as a choice = defer; "defer the rest" defers all
+remaining items and ends the walk. Walks are uncapped — every eligible item
+is prompted, per the contract above.
 
 **Eligibility** (which items get a decision prompt): new-after-de-dup items, and
 `undecided` items the agent resurfaced this run. `kept-open`/`promoted`/
@@ -150,9 +215,9 @@ the explicit request, and explicit intent wins.
      - match with a `wontfix`/`done` entry → **dropped** (optionally surfaced as "previously dismissed: PB-NNNN"); never appended.
      - otherwise → genuinely new.
 
-5. **Persist.** Append **all** genuinely-new ideas (including `fold-in`-scoped ones) to `backlog_path`, each with: a fresh `PB-NNNN`; `status: open`; the agent's `summary` copied **verbatim** as both the entry heading title and the `summary:` line; an `origin:` stamp of `{stage} · {current_date} · {kind} "{origin_ref}"` — where `{kind}` is determined by stage: `spec` at spec stage, `plan` at plan stage, and `plan` at impl (SDD always executes a plan); the skill composes the kind word and quotes around the bare `origin_ref` (e.g., `spec · 2026-07-24 · spec "some-feature"`). **Exception — `standalone`:** `origin_ref` is the literal `manual` (not an artifact name), so the stamp is the bare `standalone · {current_date} · manual` with no kind word or quotes. Also append the full `value`/`suggestion` prose. Each new entry is written `decision: undecided` (the spec/plan gate decides it in the same run, subject to the 4-item cap; impl leaves it `undecided`; standalone may decide it via the sweep). The skill writes the file; the agent never touches it. This skill makes **no commit** at spec/plan/impl — the parent commits the append (see Parent commit ownership); at standalone, where no parent exists, the skill commits its own append.
+5. **Persist.** Append **all** genuinely-new ideas (including `fold-in`-scoped ones) to `backlog_path`, each with: a fresh `PB-NNNN`; `status: open`; the agent's `summary` copied **verbatim** as both the entry heading title and the `summary:` line; an `origin:` stamp of `{stage} · {current_date} · {kind} "{origin_ref}"` — where `{kind}` is determined by stage: `spec` at spec stage, `plan` at plan stage, and `plan` at impl (SDD always executes a plan); the skill composes the kind word and quotes around the bare `origin_ref` (e.g., `spec · 2026-07-24 · spec "some-feature"`). **Exception — `standalone`:** `origin_ref` is the literal `manual` (not an artifact name), so the stamp is the bare `standalone · {current_date} · manual` with no kind word or quotes. Also append the full `value`/`suggestion` prose. Each new entry is written `decision: undecided` (the spec/plan gate decides it in the same run; impl leaves it `undecided`; standalone may decide it via the sweep). The skill writes the file; the agent never touches it. This skill makes **no commit** at spec/plan/impl — the parent commits the append (see Parent commit ownership); at standalone, where no parent exists, the skill commits its own append.
 
-6. **Surface** (stage-dependent). Order suggestions by `confidence` (high → med → low); show the confidence as a tag on each. Resurfaced ideas carry the fresh `scope-hint`/`confidence` the agent emitted, so they classify and sort like new ones.
+6. **Surface** (stage-dependent). Order suggestions by `confidence` (high → med → low); show the confidence as a tag on each. At a **spec/plan gate** the decision walk instead runs oldest-first — origin-date order with confidence as the same-date tiebreak — so surface gate suggestions in that order too; the walk order and the surfaced order must not diverge. At **impl and standalone** the confidence order above is unchanged (the standalone sweep is the deliberate exception: it walks in backlog order, and the digest's order does not bind it). Resurfaced ideas carry the fresh `scope-hint`/`confidence` the agent emitted, so they classify and sort like new ones.
    - **spec / plan** — return the suggestions to the parent for presentation at its existing review gate: "the advisor surfaced N product ideas; the `fold-in` ones I can add to the {spec|plan} now; all are logged `open` in the backlog." The return includes an **eligibility list** partitioned into a *prompt* bucket (genuinely-new items + `undecided` items resurfaced this run) and a *mention* bucket (resurfaced `kept-open`/`promoted`/`promoted-now` items — surfaced for context, no decision question); the parent drives one decision question per prompt-bucket item at its gate (§ "Decision question sets"; spec § "The prompt-eligibility rule").
    - **impl** — return an **end-of-run digest**: a markdown summary with each idea's full `value`/`suggestion` prose. **Print-only — never written to a file.** No gate. Every impl idea is logged `open` regardless of `scope-hint`.
    - **standalone** — prints the same **print-only** on-demand digest as impl (never written to a file), every idea logged `open`. The differences: the trigger (user-invoked), the scope (whole `docs/` + codebase, not a diff), and the run does not end at the digest — the skill then self-drives the two-pass triage sweep, driving interactive decisions and self-committing; see § "Standalone sweep (self-driven)".
@@ -166,8 +231,9 @@ After the standalone digest, the skill self-drives a two-pass triage (no parent)
 1. **Always-offered triage of `undecided`** — if any `undecided` open items
    exist, offer "N open ideas have never been decided — triage them now?"; if
    yes, run the decision flow (§ "Decision question sets", no-fold-in set) over
-   **all** `undecided` items, unbounded, batched ≤4 per `AskUserQuestion` call in
-   backlog order. (The 4-highest-confidence cap is gate-only; the sweep is exempt.)
+   **all** `undecided` items, unbounded, walked one item per message in
+   backlog order per the conversational decision contract (§ "Decision
+   question sets"), opened with the count and the "defer the rest" exit ramp.
 2. **Optional revisit of decided-but-open** — then, if any `kept-open` /
    still-`open` `promoted`/`promoted-now` items exist, offer "also revisit N
    kept-open / still-open promoted items?"; if yes, run the same flow over them.
@@ -182,7 +248,7 @@ Full detail: spec § "The decision question sets" / "At the standalone sweep".
 (e.g. via `/product-advisor triage` or a plain "triage the backlog" request), the
 skill skips the deep-pass dispatch (Loop step 3) and the digest entirely and
 enters directly at this two-pass sweep, then self-commits. All sweep rules
-(passes, eligibility, batching, self-commit) are identical — only the
+(passes, eligibility, self-commit) are identical — only the
 deep-pass/digest is skipped. A full standalone run still ends with the sweep as
 before.
 
